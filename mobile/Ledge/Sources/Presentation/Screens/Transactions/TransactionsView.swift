@@ -117,7 +117,7 @@ struct TransactionsView: View {
 
         case .error(let message):
             ErrorStateView(message: message) {
-                Task { await viewModel.refresh() }
+                Task { await viewModel.loadInitialData() }
             }
         }
     }
