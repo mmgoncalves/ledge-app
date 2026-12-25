@@ -61,9 +61,9 @@ describe('getCycleNeighbors', () => {
   it('returns both neighbors when cycle is in the middle', async () => {
     // given
     mockFindFirst
-      .mockResolvedValueOnce(fakeCurrent)  // ownership check
+      .mockResolvedValueOnce(fakeCurrent) // ownership check
       .mockResolvedValueOnce(fakePrevious) // previous
-      .mockResolvedValueOnce(fakeNext);    // next
+      .mockResolvedValueOnce(fakeNext); // next
 
     // when
     const result = await getCycleNeighbors(userId, cycleId);
@@ -76,7 +76,7 @@ describe('getCycleNeighbors', () => {
     // given
     mockFindFirst
       .mockResolvedValueOnce(fakeCurrent)
-      .mockResolvedValueOnce(null)      // no previous
+      .mockResolvedValueOnce(null) // no previous
       .mockResolvedValueOnce(fakeNext);
 
     // when
@@ -92,7 +92,7 @@ describe('getCycleNeighbors', () => {
     mockFindFirst
       .mockResolvedValueOnce(fakeCurrent)
       .mockResolvedValueOnce(fakePrevious)
-      .mockResolvedValueOnce(null);       // no next
+      .mockResolvedValueOnce(null); // no next
 
     // when
     const result = await getCycleNeighbors(userId, cycleId);

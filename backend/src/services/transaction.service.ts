@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import prisma from '../lib/prisma';
+import { addDays, today } from '../lib/cycle-dates';
 import { BillingCycle, Transaction } from '@prisma/client';
 import {
   Db,
@@ -12,13 +13,24 @@ import {
 
 export const MAX_INSTALLMENTS = 120;
 
+/** Data de um lançamento: no máximo um ano à frente (protege de ano digitado errado). */
+const entryDate = z
+  .string()
+  .date()
+  .refine((value) => new Date(value) <= addDays(today(), 366), {
+    message: 'Date is too far in the future',
+  });
+
+const description = z.string().trim().min(1).max(200);
+const cents = z.number().int().positive().max(2_000_000_000);
+
 const transactionFields = {
-  description: z.string().trim().min(1).max(200),
+  description,
   /** Valor de cada parcela, em centavos. */
-  amount: z.number().int().positive().max(2_000_000_000).optional(),
+  amount: cents.optional(),
   /** Valor total da compra, dividido entre as parcelas sem perder centavos. */
-  totalAmount: z.number().int().positive().max(2_000_000_000).optional(),
-  date: z.string().date(),
+  totalAmount: cents.optional(),
+  date: entryDate,
   type: z.enum(['ESSENTIAL', 'NON_ESSENTIAL', 'INCOME']),
   paymentMethod: z.enum(['CREDIT_CARD', 'DEBIT_CARD', 'PIX', 'CASH']),
   installmentTotal: z.number().int().min(1).max(MAX_INSTALLMENTS).default(1),
@@ -36,9 +48,9 @@ export const createTransactionSchema = z
   });
 
 export const updateTransactionSchema = z.object({
-  description: z.string().min(1).optional(),
-  amount: z.number().int().positive().optional(),
-  date: z.string().date().optional(),
+  description: description.optional(),
+  amount: cents.optional(),
+  date: entryDate.optional(),
   type: z.enum(['ESSENTIAL', 'NON_ESSENTIAL', 'INCOME']).optional(),
   paymentMethod: z.enum(['CREDIT_CARD', 'DEBIT_CARD', 'PIX', 'CASH']).optional(),
 });
