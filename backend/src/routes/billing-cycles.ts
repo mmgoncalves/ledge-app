@@ -8,6 +8,7 @@ import {
   getCycleSummary,
   getCycleNeighbors,
   getCycleHistory,
+  changeCutDay,
 } from '../controllers/billing-cycle.controller';
 import { listTransactions, createTransaction } from '../controllers/transaction.controller';
 
@@ -22,6 +23,7 @@ router.get('/:id/summary', getCycleSummary);
 router.get('/:id/neighbors', getCycleNeighbors);
 router.get('/:id', getCycleById);
 router.post('/', createCycle);
+router.put('/cut-day', changeCutDay);
 
 // Transactions nested under a cycle
 router.get('/:cycleId/transactions', listTransactions);

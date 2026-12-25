@@ -40,6 +40,10 @@ final class MockBillingCycleRepository: BillingCycleRepository {
         return []
     }
 
+    func changeCutDay(_ cutDay: Int) async throws {
+        if let error = stubError { throw error }
+    }
+
     func getCycleSummary(cycleId: String) async throws -> CycleSummary {
         getCycleSummaryCalled = true
         lastSummaryRequestedCycleId = cycleId

@@ -21,6 +21,7 @@ final class HomeViewModel {
     var state: ViewState = .loading
     var showAddTransaction: Bool = false
     var isCreatingCycle: Bool = false
+    var cutDayError: String?
 
     // Export
     var exportState: ExportState = .idle
@@ -55,6 +56,8 @@ final class HomeViewModel {
         do {
             try await fetch()
         } catch {
+            // Falha ao atualizar não apaga o resumo que já está na tela
+            if case .loaded = state { return }
             state = .error(error.localizedDescription)
         }
     }
@@ -72,6 +75,15 @@ final class HomeViewModel {
             await load()
         } catch {
             state = .error(error.localizedDescription)
+        }
+    }
+
+    func changeCutDay(_ cutDay: Int) async {
+        do {
+            try await createCycleUseCase.changeCutDay(cutDay)
+            await refresh()
+        } catch {
+            cutDayError = error.localizedDescription
         }
     }
 
