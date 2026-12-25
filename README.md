@@ -95,6 +95,7 @@ npm run test:coverage
 | `PUT` | `/transactions/:id` | Editar lançamento |
 | `DELETE` | `/transactions/:id?scope=single\|following\|all` | Remover lançamento ou parcelas |
 | `GET` | `/export?format=json\|csv` | Exportar todos os dados |
+| `POST` | `/import?dryRun=true` | Importa CSV (`Content-Type: text/csv`) |
 
 Para contexto completo sobre arquitetura, decisões técnicas e roadmap, veja [CLAUDE.md](CLAUDE.md).
 
@@ -103,3 +104,15 @@ Para contexto completo sobre arquitetura, decisões técnicas e roadmap, veja [C
 - Um ciclo termina no dia de corte e começa no dia seguinte ao corte anterior. Meses curtos usam o último dia.
 - "Hoje" é calculado no fuso `APP_TIMEZONE` (padrão `America/Sao_Paulo`).
 - No lançamento, envie `amount` (valor de cada parcela) **ou** `totalAmount` (valor da compra, dividido sem perder centavos).
+
+## Importar a planilha
+
+Crie o primeiro ciclo e envie um CSV (separado por `,` ou `;`) com as colunas `data`, `descrição`, `valor` (em reais), `tipo` (`essencial`, `não essencial`, `receita`) e `forma de pagamento` (`pix`, `débito`, `crédito`, `dinheiro`). O CSV exportado pelo Ledge também é aceito.
+
+```bash
+curl -X POST "http://localhost:3000/import?dryRun=true" \
+  -H "Authorization: Bearer $TOKEN" -H "Content-Type: text/csv" \
+  --data-binary @planilha.csv
+```
+
+Tire o `?dryRun=true` para gravar. Linhas já importadas são puladas.

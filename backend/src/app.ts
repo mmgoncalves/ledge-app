@@ -4,6 +4,7 @@ import authRouter from './routes/auth';
 import cyclesRouter from './routes/billing-cycles';
 import transactionsRouter from './routes/transactions';
 import exportRouter from './routes/export';
+import importRouter from './routes/import';
 import { CycleRangeError } from './services/cycle-resolver';
 
 const app = express();
@@ -16,6 +17,7 @@ app.use('/auth', authRouter);
 app.use('/cycles', cyclesRouter);
 app.use('/transactions', transactionsRouter);
 app.use('/export', exportRouter);
+app.use('/import', importRouter);
 
 // Erros não tratados pelos controllers
 app.use((err: Error, _req: Request, res: Response, next: NextFunction) => {
