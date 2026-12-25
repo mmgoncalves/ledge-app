@@ -225,6 +225,7 @@ interface Installment {
   paymentMethod: string;
   installmentIndex: number | null;
   installmentTotal: number | null;
+  amount: number;
 }
 
 /** O que as parcelas de uma mesma compra têm em comum. */
@@ -242,18 +243,20 @@ const purchaseKey = (row: Installment) =>
  * separadas porque um índice não se repete dentro do grupo.
  */
 function createGrouper(existing: (Installment & { installmentGroupId: string | null })[]) {
-  const groups = new Map<string, { id: string; indexes: Set<number> }[]>();
+  const groups = new Map<string, { id: string; amount: number; indexes: Set<number> }[]>();
 
   const join = (row: Installment, groupId: string | null): string | null => {
     if (!row.installmentIndex) return null;
     const key = purchaseKey(row);
     const list = groups.get(key) ?? [];
     groups.set(key, list);
-    let group = list.find((g) =>
-      groupId ? g.id === groupId : !g.indexes.has(row.installmentIndex!),
-    );
+    const free = list.filter((g) => !g.indexes.has(row.installmentIndex!));
+    // Parcelas de uma compra diferem no máximo 1 centavo
+    let group = groupId
+      ? list.find((g) => g.id === groupId)
+      : (free.find((g) => Math.abs(g.amount - row.amount) <= 1) ?? free[0]);
     if (!group) {
-      group = { id: groupId ?? randomUUID(), indexes: new Set() };
+      group = { id: groupId ?? randomUUID(), amount: row.amount, indexes: new Set() };
       list.push(group);
     }
     group.indexes.add(row.installmentIndex);
@@ -319,19 +322,21 @@ export async function importRows(
       });
 
       const groupOf = createGrouper(existing);
-      const cycles = new Map<string, BillingCycle>();
+      // Por data de compra: o ciclo dela e os seguintes, já resolvidos
+      const chains = new Map<string, BillingCycle[]>();
       const data = [];
       for (const row of fresh) {
         // A parcela N fica N-1 ciclos depois do ciclo da compra
         const offset = (row.installmentIndex ?? 1) - 1;
-        let cycle = cycles.get(`${row.date}+${offset}`);
-        if (!cycle) {
-          cycle = (await findOrCreateCycleForDate(db, userId, new Date(row.date)))!;
-          for (let i = 1; i <= offset; i++) {
-            cycle = await findOrCreateNextCycle(db, userId, cycle);
-          }
-          cycles.set(`${row.date}+${offset}`, cycle);
+        let chain = chains.get(row.date);
+        if (!chain) {
+          chain = [(await findOrCreateCycleForDate(db, userId, new Date(row.date)))!];
+          chains.set(row.date, chain);
         }
+        while (chain.length <= offset) {
+          chain.push(await findOrCreateNextCycle(db, userId, chain[chain.length - 1]));
+        }
+        const cycle = chain[offset];
         data.push({
           ...row,
           date: new Date(row.date),
