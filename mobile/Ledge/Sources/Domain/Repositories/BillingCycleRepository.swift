@@ -7,6 +7,9 @@ protocol BillingCycleRepository: AnyObject {
     /// Retorna o ciclo ativo no momento, ou `nil` se não houver nenhum.
     func getCurrentCycle() async throws -> BillingCycle?
 
+    /// Cria o ciclo que contém hoje a partir do dia de fechamento.
+    func createCycle(cutDay: Int) async throws
+
     /// Retorna o resumo financeiro de um ciclo específico.
     func getCycleSummary(cycleId: String) async throws -> CycleSummary
 

@@ -10,7 +10,8 @@ struct HomeView: View {
             initialValue: HomeViewModel(
                 useCase: GetCurrentCycleSummaryUseCase(
                     repository: BillingCycleRepositoryImpl()
-                )
+                ),
+                createCycleUseCase: CreateCycleUseCase(repository: BillingCycleRepositoryImpl())
             )
         )
     }
@@ -24,10 +25,15 @@ struct HomeView: View {
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
 
                 case .noCycle:
-                    NoCycleView()
+                    NoCycleView(isCreating: viewModel.isCreatingCycle) { cutDay in
+                        Task { await viewModel.createFirstCycle(cutDay: cutDay) }
+                    }
 
                 case .loaded(let cycle, let summary):
                     SummaryView(cycle: cycle, summary: summary)
+                        // Atualiza os totais ao voltar da lista de lançamentos
+                        .onAppear { Task { await viewModel.refresh() } }
+                        .refreshable { await viewModel.refresh() }
                         .overlay(alignment: .bottomTrailing) {
                             AddButton {
                                 viewModel.showAddTransaction = true
@@ -53,8 +59,8 @@ struct HomeView: View {
         }
         .task { await viewModel.load() }
         .sheet(isPresented: $viewModel.showAddTransaction) {
-            if case .loaded(let cycle, _) = viewModel.state {
-                AddTransactionView(cycleId: cycle.id) {
+            if case .loaded = viewModel.state {
+                AddTransactionView {
                     viewModel.showAddTransaction = false
                     Task { await viewModel.refresh() }
                 }
@@ -250,21 +256,51 @@ private struct SummaryCard: View {
     }
 }
 
-// MARK: - No cycle view
+// MARK: - No cycle view (onboarding)
 
 private struct NoCycleView: View {
+    let isCreating: Bool
+    let onCreate: (Int) -> Void
+
+    @State private var cutDay = 1
+
     var body: some View {
         VStack(spacing: 16) {
-            Image(systemName: "calendar.badge.exclamationmark")
+            Image(systemName: "creditcard")
                 .font(.system(size: 56))
                 .foregroundStyle(.secondary)
-            Text("Nenhum ciclo ativo")
+            Text("Quando seu cartão fecha?")
                 .font(.title3.bold())
-            Text("Crie um ciclo de fatura para começar a registrar seus lançamentos.")
+            Text("O Ledge organiza seus gastos pelo ciclo da fatura. Os próximos ciclos são criados automaticamente.")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, 32)
+
+            Picker("Dia do fechamento", selection: $cutDay) {
+                ForEach(1...31, id: \.self) { day in
+                    Text("Dia \(day)").tag(day)
+                }
+            }
+            .pickerStyle(.wheel)
+            .frame(height: 140)
+
+            Button {
+                onCreate(cutDay)
+            } label: {
+                Group {
+                    if isCreating {
+                        ProgressView()
+                    } else {
+                        Text("Começar").fontWeight(.semibold)
+                    }
+                }
+                .frame(maxWidth: .infinity)
+                .frame(height: 44)
+            }
+            .buttonStyle(.borderedProminent)
+            .disabled(isCreating)
+            .padding(.horizontal, 32)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
@@ -296,18 +332,6 @@ private struct ErrorView: View {
 }
 
 // MARK: - Helpers
-
-private extension BillingCycle {
-    var formattedPeriod: String {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "pt_BR")
-        formatter.dateFormat = "d MMM"
-        let start = formatter.string(from: startDate)
-        formatter.dateFormat = "d MMM yyyy"
-        let end = formatter.string(from: endDate)
-        return "\(start) – \(end)"
-    }
-}
 
 extension Int {
     var formattedAsBRL: String {

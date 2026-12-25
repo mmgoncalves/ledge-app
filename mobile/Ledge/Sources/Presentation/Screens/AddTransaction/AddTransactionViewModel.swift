@@ -63,43 +63,64 @@ final class AddTransactionViewModel {
 
     // MARK: - Dependencies
 
-    private let cycleId: String
     private let useCase: CreateTransactionUseCaseProtocol
+    private let updateUseCase: UpdateTransactionUseCaseProtocol
+    private let editingId: String?
     let onSuccess: () -> Void
+
+    var isEditing: Bool { editingId != nil }
 
     // MARK: - Init
 
     init(
-        cycleId: String,
         useCase: CreateTransactionUseCaseProtocol,
+        updateUseCase: UpdateTransactionUseCaseProtocol,
+        editing: Transaction? = nil,
         onSuccess: @escaping () -> Void
     ) {
-        self.cycleId = cycleId
         self.useCase = useCase
+        self.updateUseCase = updateUseCase
+        self.editingId = editing?.id
         self.onSuccess = onSuccess
+
+        if let editing {
+            amountDigits = String(editing.amount)
+            description = editing.description
+            type = editing.type
+            paymentMethod = editing.paymentMethod
+            date = CalendarDate.localDate(from: editing.date)
+        }
     }
 
     // MARK: - Public
 
     func save() async {
-        guard let totalCents = amountInCents else { return }
+        guard let cents = amountInCents else { return }
         saveState = .saving
-
-        let installments = effectiveInstallmentTotal
-        // Valor por parcela: divide o total e arredonda para centavos inteiros
-        let perInstallmentCents = Int((Double(totalCents) / Double(installments)).rounded())
-
-        let input = NewTransaction(
-            description: description.trimmingCharacters(in: .whitespaces),
-            amount: perInstallmentCents,
-            date: date,
-            type: type,
-            paymentMethod: paymentMethod,
-            installmentTotal: installments
-        )
+        let trimmed = description.trimmingCharacters(in: .whitespaces)
 
         do {
-            _ = try await useCase.execute(cycleId: cycleId, input: input)
+            if let editingId {
+                try await updateUseCase.execute(
+                    transactionId: editingId,
+                    changes: TransactionChanges(
+                        description: trimmed,
+                        amount: cents,
+                        date: date,
+                        type: type,
+                        paymentMethod: paymentMethod
+                    )
+                )
+            } else {
+                _ = try await useCase.execute(input: NewTransaction(
+                    description: trimmed,
+                    totalAmount: cents,
+                    date: date,
+                    type: type,
+                    paymentMethod: paymentMethod,
+                    installmentTotal: effectiveInstallmentTotal
+                ))
+            }
             saveState = .success
             onSuccess()
         } catch {

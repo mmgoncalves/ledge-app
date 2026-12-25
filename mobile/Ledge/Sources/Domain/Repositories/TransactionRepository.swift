@@ -1,5 +1,9 @@
 protocol TransactionRepository: AnyObject {
-    /// Cria um lançamento no ciclo indicado.
+    /// Cria um lançamento no ciclo correspondente à sua data.
     /// Retorna o primeiro lançamento criado (ou a primeira parcela, se parcelado).
-    func createTransaction(cycleId: String, input: NewTransaction) async throws -> Transaction
+    func createTransaction(input: NewTransaction) async throws -> Transaction
+
+    func updateTransaction(id: String, changes: TransactionChanges) async throws
+
+    func deleteTransaction(id: String) async throws
 }

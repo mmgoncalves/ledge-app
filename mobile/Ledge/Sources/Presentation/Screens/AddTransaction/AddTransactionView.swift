@@ -5,13 +5,13 @@ struct AddTransactionView: View {
     @Environment(\.dismiss) private var dismiss
     @FocusState private var amountFocused: Bool
 
-    init(cycleId: String, onSuccess: @escaping () -> Void) {
+    init(editing: Transaction? = nil, onSuccess: @escaping () -> Void) {
+        let repository = TransactionRepositoryImpl()
         self._viewModel = State(
             initialValue: AddTransactionViewModel(
-                cycleId: cycleId,
-                useCase: CreateTransactionUseCase(
-                    repository: TransactionRepositoryImpl()
-                ),
+                useCase: CreateTransactionUseCase(repository: repository),
+                updateUseCase: UpdateTransactionUseCase(repository: repository),
+                editing: editing,
                 onSuccess: onSuccess
             )
         )
@@ -24,12 +24,12 @@ struct AddTransactionView: View {
                 detailsSection
                 typeSection
                 paymentMethodSection
-                if viewModel.paymentMethod == .creditCard {
+                if viewModel.paymentMethod == .creditCard && !viewModel.isEditing {
                     installmentSection
                 }
                 dateSection
             }
-            .navigationTitle("Novo lançamento")
+            .navigationTitle(viewModel.isEditing ? "Editar lançamento" : "Novo lançamento")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -47,7 +47,7 @@ struct AddTransactionView: View {
                 }
             }
         }
-        .onAppear { amountFocused = true }
+        .onAppear { amountFocused = !viewModel.isEditing }
     }
 
     // MARK: - Sections
@@ -127,7 +127,7 @@ struct AddTransactionView: View {
             Toggle("Parcelado", isOn: $viewModel.isInstallment)
             if viewModel.isInstallment {
                 Stepper(
-                    "\(viewModel.installmentTotal)x",
+                    "\(viewModel.installmentTotal)x (informe o valor total)",
                     value: $viewModel.installmentTotal,
                     in: 2...24
                 )

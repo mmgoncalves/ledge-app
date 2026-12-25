@@ -19,12 +19,12 @@ final class TransactionRepositoryImpl: TransactionRepository {
 
     // MARK: - TransactionRepository
 
-    func createTransaction(cycleId: String, input: NewTransaction) async throws -> Transaction {
+    func createTransaction(input: NewTransaction) async throws -> Transaction {
         let token = try requireToken()
         let body = input.toRequest()
         // O backend retorna um array (uma entrada por parcela criada).
         let responses: [TransactionResponse] = try await client.post(
-            path: "cycles/\(cycleId)/transactions",
+            path: "transactions",
             body: body,
             token: token
         )
@@ -32,6 +32,20 @@ final class TransactionRepositoryImpl: TransactionRepository {
             throw APIError.httpError(statusCode: 500, message: "Resposta inválida do servidor")
         }
         return transaction
+    }
+
+    func updateTransaction(id: String, changes: TransactionChanges) async throws {
+        let token = try requireToken()
+        let _: TransactionResponse = try await client.put(
+            path: "transactions/\(id)",
+            body: changes.toRequest(),
+            token: token
+        )
+    }
+
+    func deleteTransaction(id: String) async throws {
+        let token = try requireToken()
+        try await client.delete(path: "transactions/\(id)", token: token)
     }
 
     // MARK: - Private

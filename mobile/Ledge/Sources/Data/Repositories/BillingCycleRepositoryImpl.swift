@@ -32,6 +32,15 @@ final class BillingCycleRepositoryImpl: BillingCycleRepository {
         }
     }
 
+    func createCycle(cutDay: Int) async throws {
+        let token = try requireToken()
+        let _: BillingCycleResponse = try await client.post(
+            path: "cycles",
+            body: CreateCycleRequest(cutDay: cutDay),
+            token: token
+        )
+    }
+
     func getCycleSummary(cycleId: String) async throws -> CycleSummary {
         let token = try requireToken()
         let response: CycleSummaryResponse = try await client.get(

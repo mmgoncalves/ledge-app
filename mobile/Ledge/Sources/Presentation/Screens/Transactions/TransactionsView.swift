@@ -2,14 +2,18 @@ import SwiftUI
 
 struct TransactionsView: View {
     @State private var viewModel: TransactionsViewModel
+    @State private var editing: Transaction?
+    @State private var pendingDeletion: Transaction?
 
     init(cycle: BillingCycle) {
         let repository = BillingCycleRepositoryImpl()
+        let transactionRepository = TransactionRepositoryImpl()
         self._viewModel = State(
             initialValue: TransactionsViewModel(
                 initialCycle: cycle,
                 getCycleNeighborsUseCase: GetCycleNeighborsUseCase(repository: repository),
-                getTransactionsUseCase: GetTransactionsUseCase(repository: repository)
+                getTransactionsUseCase: GetTransactionsUseCase(repository: repository),
+                deleteTransactionUseCase: DeleteTransactionUseCase(repository: transactionRepository)
             )
         )
     }
@@ -23,6 +27,46 @@ struct TransactionsView: View {
         .navigationTitle("Lançamentos")
         .navigationBarTitleDisplayMode(.inline)
         .task { await viewModel.loadInitialData() }
+        .sheet(item: $editing) { transaction in
+            AddTransactionView(editing: transaction) {
+                editing = nil
+                Task { await viewModel.refresh() }
+            }
+        }
+        .confirmationDialog(
+            "Excluir lançamento?",
+            isPresented: deletionBinding,
+            titleVisibility: .visible,
+            presenting: pendingDeletion
+        ) { transaction in
+            Button("Excluir", role: .destructive) {
+                Task { await viewModel.delete(transaction) }
+            }
+            Button("Cancelar", role: .cancel) {}
+        } message: { transaction in
+            Text(transaction.installmentTotal == nil
+                ? transaction.description
+                : "\(transaction.description): só esta parcela será excluída.")
+        }
+        .alert("Erro ao excluir", isPresented: deleteErrorBinding) {
+            Button("OK") { viewModel.deleteError = nil }
+        } message: {
+            Text(viewModel.deleteError ?? "")
+        }
+    }
+
+    private var deletionBinding: Binding<Bool> {
+        Binding(
+            get: { pendingDeletion != nil },
+            set: { if !$0 { pendingDeletion = nil } }
+        )
+    }
+
+    private var deleteErrorBinding: Binding<Bool> {
+        Binding(
+            get: { viewModel.deleteError != nil },
+            set: { if !$0 { viewModel.deleteError = nil } }
+        )
     }
 
     // MARK: - Cycle navigator
@@ -88,7 +132,17 @@ struct TransactionsView: View {
             ForEach(sortedKeys, id: \.self) { day in
                 Section(header: Text(day.formattedAsSection)) {
                     ForEach(grouped[day] ?? []) { transaction in
-                        TransactionRow(transaction: transaction)
+                        Button {
+                            editing = transaction
+                        } label: {
+                            TransactionRow(transaction: transaction)
+                        }
+                        .buttonStyle(.plain)
+                        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                            Button("Excluir", role: .destructive) {
+                                pendingDeletion = transaction
+                            }
+                        }
                     }
                 }
             }
@@ -127,6 +181,7 @@ private struct TransactionRow: View {
             amountLabel
         }
         .padding(.vertical, 2)
+        .contentShape(Rectangle())
     }
 
     private var typeIcon: some View {
@@ -201,25 +256,10 @@ private extension TransactionType {
 
 private extension Date {
     var dayStart: Date {
-        Calendar.current.startOfDay(for: self)
+        CalendarDate.utcCalendar.startOfDay(for: self)
     }
 
     var formattedAsSection: String {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "pt_BR")
-        formatter.dateFormat = "EEEE, d 'de' MMMM"
-        return formatter.string(from: self).capitalized
-    }
-}
-
-private extension BillingCycle {
-    var formattedPeriod: String {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "pt_BR")
-        formatter.dateFormat = "d MMM"
-        let start = formatter.string(from: startDate)
-        formatter.dateFormat = "d MMM yyyy"
-        let end = formatter.string(from: endDate)
-        return "\(start) – \(end)"
+        CalendarDate.format(self, "EEEE, d 'de' MMMM").capitalized
     }
 }

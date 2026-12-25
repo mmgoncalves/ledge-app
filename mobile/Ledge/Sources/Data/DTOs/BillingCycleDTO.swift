@@ -1,5 +1,11 @@
 import Foundation
 
+// MARK: - Create Cycle Request
+
+struct CreateCycleRequest: Encodable {
+    let cutDay: Int
+}
+
 // MARK: - Current Cycle Response
 
 struct BillingCycleResponse: Decodable {

@@ -21,10 +21,15 @@ struct ContentView: View {
     @State private var appState = AppState()
 
     var body: some View {
-        if appState.isAuthenticated {
-            HomeView(onLogout: appState.logout)
-        } else {
-            AuthView(viewModel: makeAuthViewModel())
+        Group {
+            if appState.isAuthenticated {
+                HomeView(onLogout: appState.logout)
+            } else {
+                AuthView(viewModel: makeAuthViewModel())
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .sessionExpired)) { _ in
+            appState.logout()
         }
     }
 

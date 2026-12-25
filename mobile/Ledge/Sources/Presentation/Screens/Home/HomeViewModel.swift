@@ -20,6 +20,7 @@ final class HomeViewModel {
 
     var state: ViewState = .loading
     var showAddTransaction: Bool = false
+    var isCreatingCycle: Bool = false
 
     // Export
     var exportState: ExportState = .idle
@@ -33,32 +34,52 @@ final class HomeViewModel {
     private let summaryUseCase: GetCurrentCycleSummaryUseCaseProtocol
     private let exportUseCase: ExportDataUseCaseProtocol
 
+    private let createCycleUseCase: CreateCycleUseCaseProtocol
+
     // MARK: - Init
 
     init(
         useCase: GetCurrentCycleSummaryUseCaseProtocol,
+        createCycleUseCase: CreateCycleUseCaseProtocol,
         exportUseCase: ExportDataUseCaseProtocol = ExportDataUseCase(repository: ExportRepositoryImpl())
     ) {
         self.summaryUseCase = useCase
         self.exportUseCase = exportUseCase
+        self.createCycleUseCase = createCycleUseCase
     }
 
     // MARK: - Summary
 
+    /// Recarrega sem trocar a tela pelo indicador de carregamento.
     func refresh() async {
-        await load()
+        do {
+            try await fetch()
+        } catch {
+            state = .error(error.localizedDescription)
+        }
     }
 
     func load() async {
         state = .loading
+        await refresh()
+    }
+
+    func createFirstCycle(cutDay: Int) async {
+        isCreatingCycle = true
+        defer { isCreatingCycle = false }
         do {
-            if let result = try await summaryUseCase.execute() {
-                state = .loaded(cycle: result.cycle, summary: result.summary)
-            } else {
-                state = .noCycle
-            }
+            try await createCycleUseCase.execute(cutDay: cutDay)
+            await load()
         } catch {
             state = .error(error.localizedDescription)
+        }
+    }
+
+    private func fetch() async throws {
+        if let result = try await summaryUseCase.execute() {
+            state = .loaded(cycle: result.cycle, summary: result.summary)
+        } else {
+            state = .noCycle
         }
     }
 

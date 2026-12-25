@@ -2,25 +2,42 @@ import Foundation
 
 struct CreateTransactionRequest: Encodable {
     let description: String
-    let amount: Int
+    let totalAmount: Int
     let date: String         // YYYY-MM-DD
     let type: String
     let paymentMethod: String
     let installmentTotal: Int
 }
 
+struct UpdateTransactionRequest: Encodable {
+    let description: String
+    let amount: Int
+    let date: String         // YYYY-MM-DD
+    let type: String
+    let paymentMethod: String
+}
+
 extension NewTransaction {
     func toRequest() -> CreateTransactionRequest {
-        let formatter = DateFormatter()
-        formatter.dateFormat = "yyyy-MM-dd"
-        formatter.timeZone = TimeZone(identifier: "America/Sao_Paulo")
-        return CreateTransactionRequest(
+        CreateTransactionRequest(
             description: description,
-            amount: amount,
-            date: formatter.string(from: date),
+            totalAmount: totalAmount,
+            date: CalendarDate.apiString(from: date),
             type: type.rawValue,
             paymentMethod: paymentMethod.rawValue,
             installmentTotal: installmentTotal
+        )
+    }
+}
+
+extension TransactionChanges {
+    func toRequest() -> UpdateTransactionRequest {
+        UpdateTransactionRequest(
+            description: description,
+            amount: amount,
+            date: CalendarDate.apiString(from: date),
+            type: type.rawValue,
+            paymentMethod: paymentMethod.rawValue
         )
     }
 }

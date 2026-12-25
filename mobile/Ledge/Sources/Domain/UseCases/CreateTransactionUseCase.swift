@@ -1,5 +1,5 @@
 protocol CreateTransactionUseCaseProtocol {
-    func execute(cycleId: String, input: NewTransaction) async throws -> Transaction
+    func execute(input: NewTransaction) async throws -> Transaction
 }
 
 final class CreateTransactionUseCase: CreateTransactionUseCaseProtocol {
@@ -9,7 +9,7 @@ final class CreateTransactionUseCase: CreateTransactionUseCaseProtocol {
         self.repository = repository
     }
 
-    func execute(cycleId: String, input: NewTransaction) async throws -> Transaction {
-        try await repository.createTransaction(cycleId: cycleId, input: input)
+    func execute(input: NewTransaction) async throws -> Transaction {
+        try await repository.createTransaction(input: input)
     }
 }

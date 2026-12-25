@@ -15,6 +15,7 @@ final class TransactionsViewModel {
     var state: ViewState = .loading
     var currentCycle: BillingCycle
     var neighbors: CycleNeighbors?
+    var deleteError: String?
 
     var canGoPrevious: Bool { neighbors?.previous != nil }
     var canGoNext: Bool { neighbors?.next != nil }
@@ -24,16 +25,20 @@ final class TransactionsViewModel {
     private let getCycleNeighborsUseCase: GetCycleNeighborsUseCaseProtocol
     private let getTransactionsUseCase: GetTransactionsUseCaseProtocol
 
+    private let deleteTransactionUseCase: DeleteTransactionUseCaseProtocol
+
     // MARK: - Init
 
     init(
         initialCycle: BillingCycle,
         getCycleNeighborsUseCase: GetCycleNeighborsUseCaseProtocol,
-        getTransactionsUseCase: GetTransactionsUseCaseProtocol
+        getTransactionsUseCase: GetTransactionsUseCaseProtocol,
+        deleteTransactionUseCase: DeleteTransactionUseCaseProtocol
     ) {
         self.currentCycle = initialCycle
         self.getCycleNeighborsUseCase = getCycleNeighborsUseCase
         self.getTransactionsUseCase = getTransactionsUseCase
+        self.deleteTransactionUseCase = deleteTransactionUseCase
     }
 
     // MARK: - Public
@@ -56,6 +61,15 @@ final class TransactionsViewModel {
 
     func refresh() async {
         await loadCycleData(for: currentCycle)
+    }
+
+    func delete(_ transaction: Transaction) async {
+        do {
+            try await deleteTransactionUseCase.execute(transactionId: transaction.id)
+            await refresh()
+        } catch {
+            deleteError = error.localizedDescription
+        }
     }
 
     // MARK: - Private

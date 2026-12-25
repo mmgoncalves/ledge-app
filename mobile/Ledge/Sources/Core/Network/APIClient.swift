@@ -29,6 +29,21 @@ final class APIClient {
         return try await perform(request)
     }
 
+    func put<RequestBody: Encodable, Response: Decodable>(
+        path: String,
+        body: RequestBody,
+        token: String
+    ) async throws -> Response {
+        let request = try buildRequest(method: "PUT", path: path, body: body, token: token)
+        return try await perform(request)
+    }
+
+    /// Para respostas sem corpo (204).
+    func delete(path: String, token: String) async throws {
+        let request = try buildRequest(method: "DELETE", path: path, body: Optional<String>.none, token: token)
+        _ = try await send(request)
+    }
+
     /// Retorna dados brutos sem tentar decodificar como JSON (usado para export CSV/JSON).
     func getRawData(
         path: String,
@@ -46,20 +61,7 @@ final class APIClient {
         request.httpMethod = "GET"
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
 
-        let data: Data
-        let response: URLResponse
-        do {
-            (data, response) = try await session.data(for: request)
-        } catch {
-            throw APIError.network(error)
-        }
-
-        if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
-            let message = (try? decoder.decode(ErrorResponse.self, from: data))?.error
-            throw APIError.httpError(statusCode: http.statusCode, message: message)
-        }
-
-        return data
+        return try await send(request)
     }
 }
 
@@ -92,6 +94,15 @@ private extension APIClient {
     }
 
     func perform<Response: Decodable>(_ request: URLRequest) async throws -> Response {
+        let data = try await send(request)
+        do {
+            return try decoder.decode(Response.self, from: data)
+        } catch {
+            throw APIError.decoding(error)
+        }
+    }
+
+    func send(_ request: URLRequest) async throws -> Data {
         let data: Data
         let response: URLResponse
 
@@ -102,16 +113,22 @@ private extension APIClient {
         }
 
         if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
+            // 401 numa chamada autenticada = token expirado ou inválido
+            if http.statusCode == 401, request.value(forHTTPHeaderField: "Authorization") != nil {
+                await MainActor.run {
+                    NotificationCenter.default.post(name: .sessionExpired, object: nil)
+                }
+            }
             let message = (try? decoder.decode(ErrorResponse.self, from: data))?.error
             throw APIError.httpError(statusCode: http.statusCode, message: message)
         }
 
-        do {
-            return try decoder.decode(Response.self, from: data)
-        } catch {
-            throw APIError.decoding(error)
-        }
+        return data
     }
+}
+
+extension Notification.Name {
+    static let sessionExpired = Notification.Name("ledge.sessionExpired")
 }
 
 // MARK: - Internal
