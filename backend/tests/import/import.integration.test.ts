@@ -93,4 +93,23 @@ describe('POST /import', () => {
     expect((await upload(exported.text)).body).toMatchObject({ imported: 7 });
     expect(await cyclesOf()).toEqual(before);
   });
+
+  it('keeps one installment per cycle and links them again, even near the cut', async () => {
+    await prisma.transaction.deleteMany({ where: { userId } });
+    await prisma.billingCycle.deleteMany({ where: { userId } });
+    await request(app).post('/cycles').set('Authorization', auth).send({ cutDay: 29 });
+
+    const rows = [1, 2, 3]
+      .map((i) => `2026-01-30,Fogão ${i}/3,1000,ESSENTIAL,cartão,${i},3`)
+      .join('\n');
+    const csv = `date,description,amount,type,payment_method,installment_index,installment_total\n${rows}`;
+
+    expect((await upload(csv, '?dryRun=1')).status).toBe(400);
+    expect((await upload(csv)).body).toMatchObject({ imported: 3 });
+
+    const saved = await prisma.transaction.findMany({ where: { userId } });
+    expect(new Set(saved.map((t) => t.billingCycleId)).size).toBe(3);
+    expect(new Set(saved.map((t) => t.installmentGroupId)).size).toBe(1);
+    expect(saved[0].installmentGroupId).not.toBeNull();
+  });
 });

@@ -1,5 +1,8 @@
-import { PaymentMethod, TransactionType } from '@prisma/client';
-import { findOrCreateCycleForDate, withUserLock } from './cycle-resolver';
+import { randomUUID } from 'crypto';
+import { BillingCycle, PaymentMethod, TransactionType } from '@prisma/client';
+import { addDays, today } from '../lib/cycle-dates';
+import { MAX_INSTALLMENTS } from './transaction.service';
+import { findOrCreateCycleForDate, findOrCreateNextCycle, withUserLock } from './cycle-resolver';
 
 export const MAX_IMPORT_ROWS = 5000;
 
@@ -81,8 +84,11 @@ const TYPES: Record<string, TransactionType> = {
 const METHODS: Record<string, PaymentMethod> = {
   credit_card: 'CREDIT_CARD',
   credito: 'CREDIT_CARD',
+  cartao: 'CREDIT_CARD',
+  'cartao de credito': 'CREDIT_CARD',
   debit_card: 'DEBIT_CARD',
   debito: 'DEBIT_CARD',
+  'cartao de debito': 'DEBIT_CARD',
   pix: 'PIX',
   cash: 'CASH',
   dinheiro: 'CASH',
@@ -105,7 +111,10 @@ function parseDate(value: string): string | null {
   if (!iso) return null;
   const date = new Date(iso);
   // Rejeita datas como 31/02, que o JavaScript "ajusta"
-  return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(iso) ? iso : null;
+  if (Number.isNaN(date.getTime()) || !date.toISOString().startsWith(iso)) return null;
+  // Fora dessa janela é quase certamente erro de digitação
+  const now = today();
+  return date >= addDays(now, -9 * 365) && date <= addDays(now, 366) ? iso : null;
 }
 
 /** Valor em reais (`1.234,56`, `R$ 10` ou `1234.56`) convertido para centavos. */
@@ -187,7 +196,11 @@ export function parseRows(text: string): { rows: ImportRow[]; errors: ImportErro
     const index = Number(get('installmentIndex'));
     const total = Number(get('installmentTotal'));
     const isInstallment =
-      Number.isInteger(index) && Number.isInteger(total) && index >= 1 && total >= index;
+      Number.isInteger(index) &&
+      Number.isInteger(total) &&
+      index >= 1 &&
+      total >= index &&
+      total <= MAX_INSTALLMENTS;
 
     rows.push({
       description,
@@ -203,6 +216,56 @@ export function parseRows(text: string): { rows: ImportRow[]; errors: ImportErro
   return { rows, errors };
 }
 
+// ─── Parcelas ─────────────────────────────────────────────────────────────────
+
+interface Installment {
+  date: string;
+  description: string;
+  type: string;
+  paymentMethod: string;
+  installmentIndex: number | null;
+  installmentTotal: number | null;
+}
+
+/** O que as parcelas de uma mesma compra têm em comum. */
+const purchaseKey = (row: Installment) =>
+  [
+    row.date,
+    row.description.replace(/\s+\d+\/\d+$/, ''),
+    row.installmentTotal,
+    row.type,
+    row.paymentMethod,
+  ].join('|');
+
+/**
+ * Religa parcelas da mesma compra. Duas compras iguais no mesmo dia ficam
+ * separadas porque um índice não se repete dentro do grupo.
+ */
+function createGrouper(existing: (Installment & { installmentGroupId: string | null })[]) {
+  const groups = new Map<string, { id: string; indexes: Set<number> }[]>();
+
+  const join = (row: Installment, groupId: string | null): string | null => {
+    if (!row.installmentIndex) return null;
+    const key = purchaseKey(row);
+    const list = groups.get(key) ?? [];
+    groups.set(key, list);
+    let group = list.find((g) =>
+      groupId ? g.id === groupId : !g.indexes.has(row.installmentIndex!),
+    );
+    if (!group) {
+      group = { id: groupId ?? randomUUID(), indexes: new Set() };
+      list.push(group);
+    }
+    group.indexes.add(row.installmentIndex);
+    return group.id;
+  };
+
+  for (const row of existing) {
+    if (row.installmentGroupId) join(row, row.installmentGroupId);
+  }
+  return (row: Installment) => join(row, null);
+}
+
 // ─── Import ───────────────────────────────────────────────────────────────────
 
 const fingerprint = (row: {
@@ -213,9 +276,17 @@ const fingerprint = (row: {
   paymentMethod: string;
 }) => [row.date, row.description, row.amount, row.type, row.paymentMethod].join('|');
 
+/** Desfaz a transação de uma simulação levando o resultado junto. */
+class DryRunRollback extends Error {
+  constructor(readonly result: Omit<ImportResult, 'errors'>) {
+    super('dry run');
+  }
+}
+
 /**
  * Importa tudo ou nada. Linhas que já existem são puladas, então reenviar o
  * mesmo arquivo não duplica (linhas repetidas no arquivo são respeitadas).
+ * A simulação executa tudo e desfaz, para falhar exatamente como a importação.
  *
  * Retorna `null` se o usuário ainda não tem nenhum ciclo (falta o dia de corte).
  */
@@ -224,55 +295,60 @@ export async function importRows(
   rows: ImportRow[],
   dryRun: boolean,
 ): Promise<Omit<ImportResult, 'errors'> | null> {
-  return withUserLock(userId, async (db) => {
-    if (!(await db.billingCycle.findFirst({ where: { userId } }))) return null;
+  try {
+    return await withUserLock(userId, async (db) => {
+      if (!(await db.billingCycle.findFirst({ where: { userId } }))) return null;
 
-    const existing = await db.transaction.findMany({
-      where: {
-        userId,
-        date: { in: [...new Set(rows.map((r) => r.date))].map((d) => new Date(d)) },
-      },
-    });
-    const available = new Map<string, number>();
-    for (const tx of existing) {
-      const key = fingerprint({ ...tx, date: tx.date.toISOString().slice(0, 10) });
-      available.set(key, (available.get(key) ?? 0) + 1);
-    }
+      const dates = [...new Set(rows.map((r) => r.date))].map((d) => new Date(d));
+      const existing = (
+        await db.transaction.findMany({ where: { userId, date: { in: dates } } })
+      ).map((tx) => ({ ...tx, date: tx.date.toISOString().slice(0, 10) }));
 
-    const fresh = rows.filter((row) => {
-      const key = fingerprint(row);
-      const count = available.get(key) ?? 0;
-      if (count === 0) return true;
-      available.set(key, count - 1);
-      return false;
-    });
-
-    const result = { imported: fresh.length, skipped: rows.length - fresh.length };
-    if (dryRun) return result;
-
-    // Parcelas importadas repetem a data da compra: o ciclo avança com o índice
-    const cycleByDate = new Map<string, string>();
-    const data = [];
-    for (const row of fresh) {
-      const cycleDate = new Date(row.date);
-      if (row.installmentIndex) {
-        cycleDate.setUTCDate(1);
-        cycleDate.setUTCMonth(cycleDate.getUTCMonth() + row.installmentIndex - 1);
-        const lastDay = new Date(
-          Date.UTC(cycleDate.getUTCFullYear(), cycleDate.getUTCMonth() + 1, 0),
-        ).getUTCDate();
-        cycleDate.setUTCDate(Math.min(new Date(row.date).getUTCDate(), lastDay));
+      const available = new Map<string, number>();
+      for (const tx of existing) {
+        const key = fingerprint(tx);
+        available.set(key, (available.get(key) ?? 0) + 1);
       }
-      const key = cycleDate.toISOString();
-      let cycleId = cycleByDate.get(key);
-      if (!cycleId) {
-        cycleId = (await findOrCreateCycleForDate(db, userId, cycleDate))!.id;
-        cycleByDate.set(key, cycleId);
-      }
-      data.push({ ...row, date: new Date(row.date), userId, billingCycleId: cycleId });
-    }
 
-    await db.transaction.createMany({ data });
-    return result;
-  });
+      const fresh = rows.filter((row) => {
+        const key = fingerprint(row);
+        const count = available.get(key) ?? 0;
+        if (count === 0) return true;
+        available.set(key, count - 1);
+        return false;
+      });
+
+      const groupOf = createGrouper(existing);
+      const cycles = new Map<string, BillingCycle>();
+      const data = [];
+      for (const row of fresh) {
+        // A parcela N fica N-1 ciclos depois do ciclo da compra
+        const offset = (row.installmentIndex ?? 1) - 1;
+        let cycle = cycles.get(`${row.date}+${offset}`);
+        if (!cycle) {
+          cycle = (await findOrCreateCycleForDate(db, userId, new Date(row.date)))!;
+          for (let i = 1; i <= offset; i++) {
+            cycle = await findOrCreateNextCycle(db, userId, cycle);
+          }
+          cycles.set(`${row.date}+${offset}`, cycle);
+        }
+        data.push({
+          ...row,
+          date: new Date(row.date),
+          userId,
+          billingCycleId: cycle.id,
+          installmentGroupId: groupOf(row),
+        });
+      }
+
+      await db.transaction.createMany({ data });
+
+      const result = { imported: fresh.length, skipped: rows.length - fresh.length };
+      if (dryRun) throw new DryRunRollback(result);
+      return result;
+    });
+  } catch (err) {
+    if (err instanceof DryRunRollback) return err.result;
+    throw err;
+  }
 }
