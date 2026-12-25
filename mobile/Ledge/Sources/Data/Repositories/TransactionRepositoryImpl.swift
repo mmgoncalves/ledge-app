@@ -43,9 +43,9 @@ final class TransactionRepositoryImpl: TransactionRepository {
         )
     }
 
-    func deleteTransaction(id: String) async throws {
+    func deleteTransaction(id: String, scope: DeleteScope) async throws {
         let token = try requireToken()
-        try await client.delete(path: "transactions/\(id)", token: token)
+        try await client.delete(path: "transactions/\(id)?scope=\(scope.rawValue)", token: token)
     }
 
     // MARK: - Private

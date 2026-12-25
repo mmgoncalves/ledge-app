@@ -26,7 +26,7 @@ final class MockTransactionRepository: TransactionRepository {
 
     func updateTransaction(id: String, changes: TransactionChanges) async throws {}
 
-    func deleteTransaction(id: String) async throws {}
+    func deleteTransaction(id: String, scope: DeleteScope) async throws {}
 }
 
 // MARK: - Tests

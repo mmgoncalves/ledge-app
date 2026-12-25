@@ -57,9 +57,13 @@ model Transaction {
   paymentMethod    PaymentMethod
   installmentIndex Int?
   installmentTotal Int?
+  /// Liga as parcelas de uma mesma compra
+  installmentGroupId String?
   createdAt        DateTime        @default(now())
   updatedAt        DateTime        @updatedAt
 
   billingCycle BillingCycle @relation(fields: [billingCycleId], references: [id], onDelete: Cascade)
   user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, installmentGroupId])
 }

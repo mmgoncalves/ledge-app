@@ -11,6 +11,13 @@ struct Transaction: Identifiable, Equatable {
     let installmentTotal: Int?
 }
 
+/// Alcance da exclusão de um lançamento parcelado.
+enum DeleteScope: String {
+    case single
+    case following
+    case all
+}
+
 enum TransactionType: String, Equatable {
     case essential = "ESSENTIAL"
     case nonEssential = "NON_ESSENTIAL"

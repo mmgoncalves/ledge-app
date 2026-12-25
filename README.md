@@ -92,7 +92,7 @@ npm run test:coverage
 | `GET` | `/cycles/:id/transactions` | Lançamentos do ciclo |
 | `POST` | `/cycles/:id/transactions` | Novo lançamento (suporta parcelamento) |
 | `PUT` | `/transactions/:id` | Editar lançamento |
-| `DELETE` | `/transactions/:id` | Remover lançamento |
+| `DELETE` | `/transactions/:id?scope=single\|following\|all` | Remover lançamento ou parcelas |
 | `GET` | `/export?format=json\|csv` | Exportar todos os dados |
 
 Para contexto completo sobre arquitetura, decisões técnicas e roadmap, veja [CLAUDE.md](CLAUDE.md).

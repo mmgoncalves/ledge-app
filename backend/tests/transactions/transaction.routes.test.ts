@@ -29,6 +29,7 @@ const fakeTx = {
   paymentMethod: 'PIX' as PaymentMethod,
   installmentIndex: null,
   installmentTotal: null,
+  installmentGroupId: null,
   createdAt: new Date('2026-05-10'),
   updatedAt: new Date('2026-05-10'),
 };
@@ -115,6 +116,7 @@ describe('POST /cycles/:cycleId/transactions', () => {
       description: `Notebook ${i}/3`,
       installmentIndex: i as number | null,
       installmentTotal: 3 as number | null,
+      installmentGroupId: "group-1",
     }));
     mockTxService.createTransaction.mockResolvedValue(installments);
 
@@ -263,7 +265,7 @@ describe('DELETE /transactions/:id', () => {
 
     // then
     expect(res.status).toBe(204);
-    expect(mockTxService.deleteTransaction).toHaveBeenCalledWith(userId, 'tx-uuid-1');
+    expect(mockTxService.deleteTransaction).toHaveBeenCalledWith(userId, 'tx-uuid-1', 'single');
   });
 
   it('returns 404 when transaction does not exist', async () => {

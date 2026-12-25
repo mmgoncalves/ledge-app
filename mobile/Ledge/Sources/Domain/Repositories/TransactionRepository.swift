@@ -5,5 +5,5 @@ protocol TransactionRepository: AnyObject {
 
     func updateTransaction(id: String, changes: TransactionChanges) async throws
 
-    func deleteTransaction(id: String) async throws
+    func deleteTransaction(id: String, scope: DeleteScope) async throws
 }

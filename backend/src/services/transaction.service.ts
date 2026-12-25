@@ -1,3 +1,4 @@
+import { randomUUID } from 'crypto';
 import { z } from 'zod';
 import prisma from '../lib/prisma';
 import { BillingCycle, Transaction } from '@prisma/client';
@@ -69,6 +70,7 @@ async function createInstallments(
       : Array<number>(installmentTotal).fill(amount!);
 
   const created: Transaction[] = [];
+  const installmentGroupId = isInstallment ? randomUUID() : null;
   let currentCycle = baseCycle;
 
   for (let i = 1; i <= installmentTotal; i++) {
@@ -85,6 +87,7 @@ async function createInstallments(
         paymentMethod,
         installmentIndex: isInstallment ? i : null,
         installmentTotal: isInstallment ? installmentTotal : null,
+        installmentGroupId,
       },
     });
 
@@ -169,12 +172,38 @@ export async function updateTransaction(
   });
 }
 
-export async function deleteTransaction(userId: string, transactionId: string) {
+export const DELETE_SCOPES = ['single', 'following', 'all'] as const;
+export type DeleteScope = (typeof DELETE_SCOPES)[number];
+
+/**
+ * Exclui um lançamento. Em parcelas, `following` exclui esta e as próximas,
+ * e `all` exclui a compra inteira.
+ *
+ * Retorna `'NOT_GROUPED'` para parcelas antigas, sem vínculo entre si.
+ */
+export async function deleteTransaction(
+  userId: string,
+  transactionId: string,
+  scope: DeleteScope = 'single',
+) {
   const existing = await prisma.transaction.findFirst({
     where: { id: transactionId, userId },
   });
   if (!existing) return null;
 
-  await prisma.transaction.delete({ where: { id: transactionId } });
+  if (scope === 'single' || existing.installmentTotal === null) {
+    await prisma.transaction.delete({ where: { id: transactionId } });
+    return true;
+  }
+
+  if (!existing.installmentGroupId) return 'NOT_GROUPED';
+
+  await prisma.transaction.deleteMany({
+    where: {
+      userId,
+      installmentGroupId: existing.installmentGroupId,
+      ...(scope === 'following' && { installmentIndex: { gte: existing.installmentIndex! } }),
+    },
+  });
   return true;
 }

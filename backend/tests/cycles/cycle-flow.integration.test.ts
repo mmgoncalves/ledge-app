@@ -93,6 +93,20 @@ describe('billing cycle flow', () => {
     expect(res.body.billingCycleId).not.toBe(current.id);
   });
 
+  it('deletes this and the following installments, or the whole purchase', async () => {
+    const created = await post('/transactions', { ...purchase, installmentTotal: 4 });
+    const ids = created.body.map((t: { id: string }) => t.id);
+    const remaining = () => prisma.transaction.count({ where: { userId, id: { in: ids } } });
+    const del = (id: string, scope: string) =>
+      request(app).delete(`/transactions/${id}?scope=${scope}`).set('Authorization', auth);
+
+    expect((await del(ids[0], 'everything')).status).toBe(400);
+    expect((await del(ids[2], 'following')).status).toBe(204);
+    expect(await remaining()).toBe(2);
+    expect((await del(ids[1], 'all')).status).toBe(204);
+    expect(await remaining()).toBe(0);
+  });
+
   it('returns 400 for a date absurdly far away', async () => {
     const res = await post('/transactions', {
       ...purchase,

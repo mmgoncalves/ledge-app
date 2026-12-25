@@ -16,9 +16,6 @@ yarn-error.log*
 # Jest
 coverage/
 
-# Prisma
-prisma/migrations/
-
 # Kotlin Multiplatform / Android
 .gradle/
 local.properties

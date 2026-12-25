@@ -63,9 +63,9 @@ final class TransactionsViewModel {
         await loadCycleData(for: currentCycle)
     }
 
-    func delete(_ transaction: Transaction) async {
+    func delete(_ transaction: Transaction, scope: DeleteScope = .single) async {
         do {
-            try await deleteTransactionUseCase.execute(transactionId: transaction.id)
+            try await deleteTransactionUseCase.execute(transactionId: transaction.id, scope: scope)
             await refresh()
         } catch {
             deleteError = error.localizedDescription

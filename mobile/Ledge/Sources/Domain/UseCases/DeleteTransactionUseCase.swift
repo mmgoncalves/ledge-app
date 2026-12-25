@@ -1,5 +1,5 @@
 protocol DeleteTransactionUseCaseProtocol {
-    func execute(transactionId: String) async throws
+    func execute(transactionId: String, scope: DeleteScope) async throws
 }
 
 final class DeleteTransactionUseCase: DeleteTransactionUseCaseProtocol {
@@ -9,7 +9,7 @@ final class DeleteTransactionUseCase: DeleteTransactionUseCaseProtocol {
         self.repository = repository
     }
 
-    func execute(transactionId: String) async throws {
-        try await repository.deleteTransaction(id: transactionId)
+    func execute(transactionId: String, scope: DeleteScope) async throws {
+        try await repository.deleteTransaction(id: transactionId, scope: scope)
     }
 }

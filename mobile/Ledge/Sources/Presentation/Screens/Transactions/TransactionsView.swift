@@ -39,14 +39,24 @@ struct TransactionsView: View {
             titleVisibility: .visible,
             presenting: pendingDeletion
         ) { transaction in
-            Button("Excluir", role: .destructive) {
-                Task { await viewModel.delete(transaction) }
+            if transaction.installmentTotal == nil {
+                Button("Excluir", role: .destructive) {
+                    Task { await viewModel.delete(transaction) }
+                }
+            } else {
+                Button("Só esta parcela", role: .destructive) {
+                    Task { await viewModel.delete(transaction) }
+                }
+                Button("Esta e as próximas", role: .destructive) {
+                    Task { await viewModel.delete(transaction, scope: .following) }
+                }
+                Button("A compra inteira", role: .destructive) {
+                    Task { await viewModel.delete(transaction, scope: .all) }
+                }
             }
             Button("Cancelar", role: .cancel) {}
         } message: { transaction in
-            Text(transaction.installmentTotal == nil
-                ? transaction.description
-                : "\(transaction.description): só esta parcela será excluída.")
+            Text(transaction.description)
         }
         .alert("Erro ao excluir", isPresented: deleteErrorBinding) {
             Button("OK") { viewModel.deleteError = nil }
