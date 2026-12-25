@@ -31,7 +31,10 @@ const transactionFields = {
   amount: cents.optional(),
   /** Valor total da compra, dividido entre as parcelas sem perder centavos. */
   totalAmount: cents.optional(),
-  date: entryDate,
+  // No lançamento novo também limita o passado: um ano errado criaria dezenas de ciclos
+  date: entryDate.refine((value) => new Date(value) >= addDays(today(), -2 * 366), {
+    message: 'Date is too far in the past',
+  }),
   type: z.enum(['ESSENTIAL', 'NON_ESSENTIAL', 'INCOME']),
   paymentMethod: z.enum(['CREDIT_CARD', 'DEBIT_CARD', 'PIX', 'CASH']),
   installmentTotal: z.number().int().min(1).max(MAX_INSTALLMENTS).default(1),
