@@ -28,26 +28,21 @@ jobs:
         with:
           xcode-version: latest-stable
 
-      - name: Cache Swift packages
-        uses: actions/cache@v4
-        with:
-          path: mobile/.build
-          key: ${{ runner.os }}-spm-${{ hashFiles('mobile/**/Package.resolved') }}
-          restore-keys: |
-            ${{ runner.os }}-spm-
+      - name: Install XcodeGen
+        run: brew install xcodegen
 
-      - name: Resolve Swift package dependencies
-        run: xcodebuild -resolvePackageDependencies -scheme Ledge || true
-
-      - name: Build
+      - name: Generate Xcode project
         run: |
-          xcodebuild build \
+          cp Configs/Dev.xcconfig.example Configs/Dev.xcconfig
+          xcodegen generate
+
+      - name: Build and test
+        run: |
+          set -o pipefail
+          SIMULATOR_ID=$(xcrun simctl list devices available | grep -m1 -E '^ +iPhone' | grep -oE '[0-9A-F-]{36}')
+          echo "Using simulator $SIMULATOR_ID"
+          xcodebuild test \
+            -project Ledge.xcodeproj \
             -scheme Ledge \
-            -destination 'platform=iOS Simulator,name=iPhone 16,OS=latest' \
-            CODE_SIGN_IDENTITY="" \
-            CODE_SIGNING_REQUIRED=NO \
-            | xcpretty || xcodebuild build \
-              -scheme Ledge \
-              -destination 'platform=iOS Simulator,name=iPhone 16,OS=latest' \
-              CODE_SIGN_IDENTITY="" \
-              CODE_SIGNING_REQUIRED=NO
+            -destination "platform=iOS Simulator,id=$SIMULATOR_ID" \
+            CODE_SIGNING_ALLOWED=NO
