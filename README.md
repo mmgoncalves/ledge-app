@@ -69,7 +69,7 @@ npm run dev          # hot reload em http://localhost:3000
 
 ```bash
 cd backend
-npm test             # Jest — 92 testes
+npm test             # Jest (precisa de PostgreSQL com as migrations aplicadas)
 npm run test:coverage
 ```
 
@@ -85,7 +85,9 @@ npm run test:coverage
 | `POST` | `/auth/register` | Cadastro |
 | `POST` | `/auth/login` | Login (retorna JWT) |
 | `GET` | `/cycles` | Lista ciclos de fatura |
-| `GET` | `/cycles/current` | Ciclo atual |
+| `GET` | `/cycles/current` | Ciclo atual (cria os ciclos que faltarem) |
+| `POST` | `/cycles` | Cria um ciclo; só com `cutDay`, usa o período que contém hoje |
+| `POST` | `/transactions` | Novo lançamento no ciclo da data informada |
 | `GET` | `/cycles/:id/summary` | Resumo financeiro do ciclo |
 | `GET` | `/cycles/:id/transactions` | Lançamentos do ciclo |
 | `POST` | `/cycles/:id/transactions` | Novo lançamento (suporta parcelamento) |
@@ -94,3 +96,9 @@ npm run test:coverage
 | `GET` | `/export?format=json\|csv` | Exportar todos os dados |
 
 Para contexto completo sobre arquitetura, decisões técnicas e roadmap, veja [CLAUDE.md](CLAUDE.md).
+
+## Regras de ciclo
+
+- Um ciclo termina no dia de corte e começa no dia seguinte ao corte anterior. Meses curtos usam o último dia.
+- "Hoje" é calculado no fuso `APP_TIMEZONE` (padrão `America/Sao_Paulo`).
+- No lançamento, envie `amount` (valor de cada parcela) **ou** `totalAmount` (valor da compra, dividido sem perder centavos).

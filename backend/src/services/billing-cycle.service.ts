@@ -1,11 +1,22 @@
 import prisma from '../lib/prisma';
 import { z } from 'zod';
+import { periodContaining, today } from '../lib/cycle-dates';
+import { findOrCreateCycleForDate, withUserLock } from './cycle-resolver';
 
-export const createCycleSchema = z.object({
-  startDate: z.string().date(),
-  endDate: z.string().date(),
-  cutDay: z.number().int().min(1).max(31),
-});
+export const createCycleSchema = z
+  .object({
+    startDate: z.string().date().optional(),
+    endDate: z.string().date().optional(),
+    cutDay: z.number().int().min(1).max(31),
+  })
+  .refine((v) => (v.startDate === undefined) === (v.endDate === undefined), {
+    message: 'Provide both startDate and endDate, or neither',
+    path: ['endDate'],
+  })
+  .refine((v) => !v.startDate || !v.endDate || v.startDate <= v.endDate, {
+    message: 'endDate must not be before startDate',
+    path: ['endDate'],
+  });
 
 export type CreateCycleInput = z.infer<typeof createCycleSchema>;
 
@@ -16,20 +27,20 @@ export async function getCycles(userId: string) {
   });
 }
 
+/**
+ * Ciclo de hoje. Se o usuário já tem ciclos mas nenhum cobre hoje,
+ * os que faltam são criados. Retorna `null` só para quem nunca criou um.
+ */
 export async function getCurrentCycle(userId: string) {
-  const today = new Date();
+  return withUserLock(userId, async (db) => {
+    const cycle = await findOrCreateCycleForDate(db, userId, today());
+    if (!cycle) return null;
 
-  // Find the cycle where today falls between startDate and endDate
-  const cycle = await prisma.billingCycle.findFirst({
-    where: {
-      userId,
-      startDate: { lte: today },
-      endDate: { gte: today },
-    },
-    include: { transactions: { orderBy: { date: 'desc' } } },
+    return db.billingCycle.findFirst({
+      where: { id: cycle.id, userId },
+      include: { transactions: { orderBy: { date: 'desc' } } },
+    });
   });
-
-  return cycle;
 }
 
 export async function getCycleById(userId: string, cycleId: string) {
@@ -41,14 +52,27 @@ export async function getCycleById(userId: string, cycleId: string) {
   return cycle;
 }
 
+/**
+ * Cria um ciclo. Só com `cutDay`, o período é o que contém hoje.
+ * Retorna `null` se o período se sobrepõe a um ciclo existente.
+ */
 export async function createCycle(userId: string, input: CreateCycleInput) {
-  return prisma.billingCycle.create({
-    data: {
-      userId,
-      startDate: new Date(input.startDate),
-      endDate: new Date(input.endDate),
-      cutDay: input.cutDay,
-    },
+  const period =
+    input.startDate && input.endDate
+      ? { startDate: new Date(input.startDate), endDate: new Date(input.endDate) }
+      : periodContaining(today(), input.cutDay);
+
+  return withUserLock(userId, async (db) => {
+    const overlapping = await db.billingCycle.findFirst({
+      where: {
+        userId,
+        startDate: { lte: period.endDate },
+        endDate: { gte: period.startDate },
+      },
+    });
+    if (overlapping) return null;
+
+    return db.billingCycle.create({ data: { userId, ...period, cutDay: input.cutDay } });
   });
 }
 

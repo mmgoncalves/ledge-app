@@ -1,10 +1,9 @@
-import { findOrCreateNextCycle } from '../../src/services/transaction.service';
-
 // ─── Mock Prisma ──────────────────────────────────────────────────────────────
 
-jest.mock('../../src/lib/prisma', () => ({
-  __esModule: true,
-  default: {
+jest.mock('../../src/lib/prisma', () => {
+  const client = {
+    $executeRaw: jest.fn(),
+    $transaction: jest.fn(),
     billingCycle: {
       findFirst: jest.fn(),
       create: jest.fn(),
@@ -16,8 +15,10 @@ jest.mock('../../src/lib/prisma', () => ({
       update: jest.fn(),
       delete: jest.fn(),
     },
-  },
-}));
+  };
+  client.$transaction.mockImplementation((work: (db: unknown) => unknown) => work(client));
+  return { __esModule: true, default: client };
+});
 
 import prisma from '../../src/lib/prisma';
 
@@ -45,83 +46,6 @@ function makeCycle(overrides: Partial<{
     createdAt: new Date('2026-05-01'),
   };
 }
-
-// ─── findOrCreateNextCycle ────────────────────────────────────────────────────
-
-describe('findOrCreateNextCycle', () => {
-  beforeEach(() => jest.clearAllMocks());
-
-  it('returns existing next cycle when one exists', async () => {
-    // given
-    const currentCycle = makeCycle();
-    const nextCycle = makeCycle({
-      id: 'cycle-uuid-2',
-      startDate: new Date('2026-06-01'),
-      endDate: new Date('2026-06-30'),
-    });
-    (mockPrisma.billingCycle.findFirst as jest.Mock).mockResolvedValue(nextCycle);
-
-    // when
-    const result = await findOrCreateNextCycle(userId, currentCycle);
-
-    // then
-    expect(result).toEqual(nextCycle);
-    expect(mockPrisma.billingCycle.create).not.toHaveBeenCalled();
-  });
-
-  it('creates a new cycle when no next cycle exists', async () => {
-    // given
-    const currentCycle = makeCycle({
-      startDate: new Date('2026-05-01'),
-      endDate: new Date('2026-05-31'),
-      cutDay: 10,
-    });
-    const createdCycle = makeCycle({
-      id: 'cycle-uuid-2',
-      startDate: new Date('2026-06-01'),
-      endDate: new Date('2026-06-30'),
-    });
-    (mockPrisma.billingCycle.findFirst as jest.Mock).mockResolvedValue(null);
-    (mockPrisma.billingCycle.create as jest.Mock).mockResolvedValue(createdCycle);
-
-    // when
-    const result = await findOrCreateNextCycle(userId, currentCycle);
-
-    // then
-    expect(result).toEqual(createdCycle);
-    expect(mockPrisma.billingCycle.create).toHaveBeenCalledWith({
-      data: expect.objectContaining({
-        userId,
-        cutDay: currentCycle.cutDay,
-        // next cycle starts the day after endDate (May 31 → Jun 1)
-        startDate: new Date('2026-06-01'),
-      }),
-    });
-  });
-
-  it('preserves the same duration when creating a new cycle', async () => {
-    // given — 15-day cycle
-    const currentCycle = makeCycle({
-      startDate: new Date('2026-05-01'),
-      endDate: new Date('2026-05-15'),
-    });
-    (mockPrisma.billingCycle.findFirst as jest.Mock).mockResolvedValue(null);
-    (mockPrisma.billingCycle.create as jest.Mock).mockResolvedValue({} as never);
-
-    // when
-    await findOrCreateNextCycle(userId, currentCycle);
-
-    // then
-    const createCall = (mockPrisma.billingCycle.create as jest.Mock).mock.calls[0][0];
-    const { startDate, endDate } = createCall.data;
-    const durationMs = endDate.getTime() - startDate.getTime();
-    const originalDurationMs =
-      currentCycle.endDate.getTime() - currentCycle.startDate.getTime();
-
-    expect(durationMs).toBe(originalDurationMs);
-    expect(startDate).toEqual(new Date('2026-05-16')); // day after May 15
-  });
-});
 
 // ─── installment description format ──────────────────────────────────────────
 
@@ -165,8 +89,16 @@ describe('createTransaction — installments', () => {
   it('creates 3 transactions with formatted descriptions for installmentTotal = 3', async () => {
     // given
     const cycle1 = makeCycle({ id: 'cycle-1' });
-    const cycle2 = makeCycle({ id: 'cycle-2' });
-    const cycle3 = makeCycle({ id: 'cycle-3' });
+    const cycle2 = makeCycle({
+      id: 'cycle-2',
+      startDate: new Date('2026-06-01'),
+      endDate: new Date('2026-06-10'),
+    });
+    const cycle3 = makeCycle({
+      id: 'cycle-3',
+      startDate: new Date('2026-06-11'),
+      endDate: new Date('2026-07-10'),
+    });
 
     (mockPrisma.billingCycle.findFirst as jest.Mock)
       .mockResolvedValueOnce(cycle1)   // base cycle lookup
@@ -197,8 +129,16 @@ describe('createTransaction — installments', () => {
   it('each installment goes to a separate cycle', async () => {
     // given
     const cycle1 = makeCycle({ id: 'cycle-1' });
-    const cycle2 = makeCycle({ id: 'cycle-2' });
-    const cycle3 = makeCycle({ id: 'cycle-3' });
+    const cycle2 = makeCycle({
+      id: 'cycle-2',
+      startDate: new Date('2026-06-01'),
+      endDate: new Date('2026-06-10'),
+    });
+    const cycle3 = makeCycle({
+      id: 'cycle-3',
+      startDate: new Date('2026-06-11'),
+      endDate: new Date('2026-07-10'),
+    });
 
     (mockPrisma.billingCycle.findFirst as jest.Mock)
       .mockResolvedValueOnce(cycle1)
@@ -263,7 +203,7 @@ describe('updateTransaction', () => {
 
   it('updates only the provided fields', async () => {
     // given
-    const existing = { id: 'tx-1', userId, description: 'Old', amount: 100 };
+    const existing = { id: 'tx-1', userId, description: 'Old', amount: 100, installmentTotal: null };
     (mockPrisma.transaction.findFirst as jest.Mock).mockResolvedValue(existing);
     (mockPrisma.transaction.update as jest.Mock).mockResolvedValue({ ...existing, description: 'New' });
 

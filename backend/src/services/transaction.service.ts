@@ -1,17 +1,39 @@
 import { z } from 'zod';
 import prisma from '../lib/prisma';
-import { BillingCycle } from '@prisma/client';
+import { BillingCycle, Transaction } from '@prisma/client';
+import {
+  Db,
+  findOrCreateCycleForDate,
+  findOrCreateNextCycle,
+  withUserLock,
+} from './cycle-resolver';
 
 // ─── Schemas ──────────────────────────────────────────────────────────────────
 
-export const createTransactionSchema = z.object({
-  description: z.string().min(1),
-  amount: z.number().int().positive(),
+export const MAX_INSTALLMENTS = 120;
+
+const transactionFields = {
+  description: z.string().trim().min(1).max(200),
+  /** Valor de cada parcela, em centavos. */
+  amount: z.number().int().positive().max(2_000_000_000).optional(),
+  /** Valor total da compra, dividido entre as parcelas sem perder centavos. */
+  totalAmount: z.number().int().positive().max(2_000_000_000).optional(),
   date: z.string().date(),
   type: z.enum(['ESSENTIAL', 'NON_ESSENTIAL', 'INCOME']),
   paymentMethod: z.enum(['CREDIT_CARD', 'DEBIT_CARD', 'PIX', 'CASH']),
-  installmentTotal: z.number().int().min(1).default(1),
-});
+  installmentTotal: z.number().int().min(1).max(MAX_INSTALLMENTS).default(1),
+};
+
+export const createTransactionSchema = z
+  .object(transactionFields)
+  .refine((v) => (v.amount === undefined) !== (v.totalAmount === undefined), {
+    message: 'Provide exactly one of amount or totalAmount',
+    path: ['amount'],
+  })
+  .refine((v) => v.totalAmount === undefined || v.totalAmount >= v.installmentTotal, {
+    message: 'totalAmount must be at least 1 cent per installment',
+    path: ['totalAmount'],
+  });
 
 export const updateTransactionSchema = z.object({
   description: z.string().min(1).optional(),
@@ -26,34 +48,54 @@ export type UpdateTransactionInput = z.infer<typeof updateTransactionSchema>;
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
-/**
- * Returns the next cycle for a user, or creates one if it doesn't exist.
- * The next cycle starts the day after `currentCycle.endDate` and has
- * the same duration and cutDay as the current cycle.
- */
-export async function findOrCreateNextCycle(
+/** Divide o total em parcelas inteiras; os centavos que sobram vão nas primeiras. */
+export function splitAmount(total: number, parts: number): number[] {
+  const base = Math.floor(total / parts);
+  const remainder = total - base * parts;
+  return Array.from({ length: parts }, (_, i) => base + (i < remainder ? 1 : 0));
+}
+
+async function createInstallments(
+  db: Db,
   userId: string,
-  currentCycle: Pick<BillingCycle, 'id' | 'startDate' | 'endDate' | 'cutDay'>,
-): Promise<BillingCycle> {
-  const existing = await prisma.billingCycle.findFirst({
-    where: { userId, startDate: { gt: currentCycle.endDate } },
-    orderBy: { startDate: 'asc' },
-  });
+  baseCycle: BillingCycle,
+  input: CreateTransactionInput,
+) {
+  const { installmentTotal, description, amount, totalAmount, date, type, paymentMethod } = input;
+  const isInstallment = installmentTotal > 1;
+  const amounts =
+    totalAmount !== undefined
+      ? splitAmount(totalAmount, installmentTotal)
+      : Array<number>(installmentTotal).fill(amount!);
 
-  if (existing) return existing;
+  const created: Transaction[] = [];
+  let currentCycle = baseCycle;
 
-  const durationMs = currentCycle.endDate.getTime() - currentCycle.startDate.getTime();
-  const nextStart = new Date(currentCycle.endDate.getTime() + 24 * 60 * 60 * 1000);
-  const nextEnd = new Date(nextStart.getTime() + durationMs);
+  for (let i = 1; i <= installmentTotal; i++) {
+    const desc = isInstallment ? `${description} ${i}/${installmentTotal}` : description;
 
-  return prisma.billingCycle.create({
-    data: {
-      userId,
-      startDate: nextStart,
-      endDate: nextEnd,
-      cutDay: currentCycle.cutDay,
-    },
-  });
+    const tx = await db.transaction.create({
+      data: {
+        userId,
+        billingCycleId: currentCycle.id,
+        description: desc,
+        amount: amounts[i - 1],
+        date: new Date(date),
+        type,
+        paymentMethod,
+        installmentIndex: isInstallment ? i : null,
+        installmentTotal: isInstallment ? installmentTotal : null,
+      },
+    });
+
+    created.push(tx);
+
+    if (i < installmentTotal) {
+      currentCycle = await findOrCreateNextCycle(db, userId, currentCycle);
+    }
+  }
+
+  return created;
 }
 
 // ─── Service functions ────────────────────────────────────────────────────────
@@ -68,45 +110,29 @@ export async function getTransactions(userId: string, cycleId: string) {
   });
 }
 
+/** Lança no ciclo informado. Retorna `null` se o ciclo não for do usuário. */
 export async function createTransaction(
   userId: string,
   cycleId: string,
   input: CreateTransactionInput,
 ) {
-  const baseCycle = await prisma.billingCycle.findFirst({ where: { id: cycleId, userId } });
-  if (!baseCycle) return null;
+  return withUserLock(userId, async (db) => {
+    const cycle = await db.billingCycle.findFirst({ where: { id: cycleId, userId } });
+    if (!cycle) return null;
+    return createInstallments(db, userId, cycle, input);
+  });
+}
 
-  const { installmentTotal, description, amount, date, type, paymentMethod } = input;
-  const isInstallment = installmentTotal > 1;
-
-  const created: Awaited<ReturnType<typeof prisma.transaction.create>>[] = [];
-  let currentCycle = baseCycle;
-
-  for (let i = 1; i <= installmentTotal; i++) {
-    const desc = isInstallment ? `${description} ${i}/${installmentTotal}` : description;
-
-    const tx = await prisma.transaction.create({
-      data: {
-        userId,
-        billingCycleId: currentCycle.id,
-        description: desc,
-        amount,
-        date: new Date(date),
-        type,
-        paymentMethod,
-        installmentIndex: isInstallment ? i : null,
-        installmentTotal: isInstallment ? installmentTotal : null,
-      },
-    });
-
-    created.push(tx);
-
-    if (i < installmentTotal) {
-      currentCycle = await findOrCreateNextCycle(userId, currentCycle);
-    }
-  }
-
-  return created;
+/**
+ * Lança no ciclo que contém a data do lançamento.
+ * Retorna `null` se o usuário ainda não tem nenhum ciclo.
+ */
+export async function createTransactionByDate(userId: string, input: CreateTransactionInput) {
+  return withUserLock(userId, async (db) => {
+    const cycle = await findOrCreateCycleForDate(db, userId, new Date(input.date));
+    if (!cycle) return null;
+    return createInstallments(db, userId, cycle, input);
+  });
 }
 
 export async function updateTransaction(
@@ -114,20 +140,32 @@ export async function updateTransaction(
   transactionId: string,
   input: UpdateTransactionInput,
 ) {
-  const existing = await prisma.transaction.findFirst({
-    where: { id: transactionId, userId },
-  });
-  if (!existing) return null;
+  return withUserLock(userId, async (db) => {
+    const existing = await db.transaction.findFirst({
+      where: { id: transactionId, userId },
+    });
+    if (!existing) return null;
 
-  return prisma.transaction.update({
-    where: { id: transactionId },
-    data: {
-      ...(input.description !== undefined && { description: input.description }),
-      ...(input.amount !== undefined && { amount: input.amount }),
-      ...(input.date !== undefined && { date: new Date(input.date) }),
-      ...(input.type !== undefined && { type: input.type }),
-      ...(input.paymentMethod !== undefined && { paymentMethod: input.paymentMethod }),
-    },
+    // Mudou a data de um lançamento à vista: ele vai para o ciclo da nova data.
+    // Parcelas ficam onde estão, pois a data delas é a da compra original.
+    const newDate = input.date !== undefined ? new Date(input.date) : undefined;
+    const movesCycle =
+      newDate !== undefined &&
+      existing.installmentTotal === null &&
+      newDate.getTime() !== existing.date.getTime();
+    const cycle = movesCycle ? await findOrCreateCycleForDate(db, userId, newDate) : null;
+
+    return db.transaction.update({
+      where: { id: transactionId },
+      data: {
+        ...(input.description !== undefined && { description: input.description }),
+        ...(input.amount !== undefined && { amount: input.amount }),
+        ...(newDate !== undefined && { date: newDate }),
+        ...(cycle && { billingCycleId: cycle.id }),
+        ...(input.type !== undefined && { type: input.type }),
+        ...(input.paymentMethod !== undefined && { paymentMethod: input.paymentMethod }),
+      },
+    });
   });
 }
 

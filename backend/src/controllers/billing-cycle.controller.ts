@@ -42,6 +42,10 @@ export async function createCycle(req: AuthRequest, res: Response): Promise<void
   }
 
   const cycle = await cycleService.createCycle(req.userId!, parsed.data);
+  if (!cycle) {
+    res.status(409).json({ error: 'Cycle overlaps an existing one' });
+    return;
+  }
   res.status(201).json(cycle);
 }
 

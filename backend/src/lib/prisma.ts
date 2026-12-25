@@ -1,6 +1,5 @@
 import { PrismaClient } from '@prisma/client';
 import { PrismaPg } from '@prisma/adapter-pg';
-import { Pool } from 'pg';
 
 // Lazy singleton — pool and client are created on first access,
 // ensuring DATABASE_URL is available (loaded by dotenv in app startup or tests).
@@ -14,8 +13,8 @@ function getPrismaClient(): PrismaClient {
     throw new Error('DATABASE_URL environment variable is not set');
   }
 
-  const pool = new Pool({ connectionString });
-  const adapter = new PrismaPg(pool);
+  // O adapter cria e encerra o próprio pool no $disconnect
+  const adapter = new PrismaPg({ connectionString });
   _prisma = new PrismaClient({ adapter });
   return _prisma;
 }

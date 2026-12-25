@@ -32,6 +32,22 @@ export async function createTransaction(req: AuthRequest, res: Response): Promis
   res.status(201).json(transactions);
 }
 
+export async function createTransactionByDate(req: AuthRequest, res: Response): Promise<void> {
+  const parsed = txService.createTransactionSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Validation error', details: parsed.error.flatten() });
+    return;
+  }
+
+  const transactions = await txService.createTransactionByDate(req.userId!, parsed.data);
+  if (transactions === null) {
+    res.status(404).json({ error: 'No billing cycle found' });
+    return;
+  }
+
+  res.status(201).json(transactions);
+}
+
 export async function updateTransaction(req: AuthRequest, res: Response): Promise<void> {
   const parsed = txService.updateTransactionSchema.safeParse(req.body);
   if (!parsed.success) {
