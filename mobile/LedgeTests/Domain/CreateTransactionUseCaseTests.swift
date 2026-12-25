@@ -8,7 +8,7 @@ final class MockTransactionRepository: TransactionRepository {
         Transaction(
             id: "txn-1",
             description: "Teste",
-            totalAmount: 10000,
+            amount: 10000,
             date: Date(),
             type: .essential,
             paymentMethod: .pix,
