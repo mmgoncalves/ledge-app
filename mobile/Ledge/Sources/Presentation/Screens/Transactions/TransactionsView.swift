@@ -139,9 +139,11 @@ struct TransactionsView: View {
                         }
                         .buttonStyle(.plain)
                         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                            Button("Excluir", role: .destructive) {
+                            // Sem role .destructive: a linha não some antes da confirmação
+                            Button("Excluir") {
                                 pendingDeletion = transaction
                             }
+                            .tint(.red)
                         }
                     }
                 }
