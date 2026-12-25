@@ -39,7 +39,7 @@ struct TransactionsView: View {
             titleVisibility: .visible,
             presenting: pendingDeletion
         ) { transaction in
-            if transaction.installmentTotal == nil {
+            if transaction.installmentGroupId == nil {
                 Button("Excluir", role: .destructive) {
                     Task { await viewModel.delete(transaction) }
                 }

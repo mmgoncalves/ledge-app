@@ -9,6 +9,7 @@ struct TransactionResponse: Decodable {
     let paymentMethod: String
     let installmentIndex: Int?
     let installmentTotal: Int?
+    let installmentGroupId: String?
 
     func toDomain() -> Transaction? {
         guard
@@ -25,7 +26,8 @@ struct TransactionResponse: Decodable {
             type: type,
             paymentMethod: paymentMethod,
             installmentIndex: installmentIndex,
-            installmentTotal: installmentTotal
+            installmentTotal: installmentTotal,
+            installmentGroupId: installmentGroupId
         )
     }
 }
