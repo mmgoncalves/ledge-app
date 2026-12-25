@@ -29,6 +29,14 @@ describe('periodAfter / periodBefore', () => {
     expect(current).toEqual(period('2027-01-05', '2027-02-04'));
   });
 
+  it('does not create a tiny cycle after a misaligned one', () => {
+    expect(periodAfter(d('2026-04-01'), 4)).toEqual(period('2026-04-02', '2026-05-04'));
+  });
+
+  it('does not create a tiny cycle before a misaligned one', () => {
+    expect(periodBefore(d('2026-03-08'), 4)).toEqual(period('2026-02-05', '2026-03-07'));
+  });
+
   it('returns the contiguous previous period', () => {
     expect(periodBefore(d('2026-01-05'), 4)).toEqual(period('2025-12-05', '2026-01-04'));
   });

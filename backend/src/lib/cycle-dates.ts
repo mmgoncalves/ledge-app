@@ -57,12 +57,27 @@ export function periodContaining(date: Date, cutDay: number): Period {
   return { startDate: addDays(cutBefore(endDate, cutDay), 1), endDate };
 }
 
+/**
+ * Ciclos antigos podem não estar alinhados ao corte. Um período de poucos
+ * dias seria um ciclo inútil, então ele é unido ao período vizinho.
+ */
+const MIN_CYCLE_DAYS = 15;
+
+function isTooShort({ startDate, endDate }: Period): boolean {
+  return endDate.getTime() - startDate.getTime() < (MIN_CYCLE_DAYS - 1) * DAY_MS;
+}
+
 export function periodAfter(endDate: Date, cutDay: number): Period {
-  const startDate = addDays(endDate, 1);
-  return { startDate, endDate: cutOnOrAfter(startDate, cutDay) };
+  const period = { startDate: addDays(endDate, 1), endDate: endDate };
+  period.endDate = cutOnOrAfter(period.startDate, cutDay);
+  if (isTooShort(period)) period.endDate = cutOnOrAfter(addDays(period.endDate, 1), cutDay);
+  return period;
 }
 
 export function periodBefore(startDate: Date, cutDay: number): Period {
   const endDate = addDays(startDate, -1);
-  return { startDate: addDays(cutBefore(endDate, cutDay), 1), endDate };
+  const period = { startDate: addDays(cutBefore(endDate, cutDay), 1), endDate };
+  if (isTooShort(period))
+    period.startDate = addDays(cutBefore(cutBefore(endDate, cutDay), cutDay), 1);
+  return period;
 }

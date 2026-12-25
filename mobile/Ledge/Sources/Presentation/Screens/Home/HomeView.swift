@@ -30,7 +30,9 @@ struct HomeView: View {
                     }
 
                 case .loaded(let cycle, let summary):
-                    SummaryView(cycle: cycle, summary: summary)
+                    SummaryView(cycle: cycle, summary: summary) { cutDay in
+                        Task { await viewModel.changeCutDay(cutDay) }
+                    }
                         // Atualiza os totais ao voltar da lista de lançamentos
                         .onAppear { Task { await viewModel.refresh() } }
                         .refreshable { await viewModel.refresh() }
@@ -90,6 +92,11 @@ struct HomeView: View {
                 .presentationDetents([.medium, .large])
             }
         }
+        .alert("Erro ao mudar o fechamento", isPresented: cutDayErrorBinding) {
+            Button("OK") { viewModel.cutDayError = nil }
+        } message: {
+            Text(viewModel.cutDayError ?? "")
+        }
         .alert("Erro ao exportar", isPresented: exportErrorBinding) {
             Button("OK") { viewModel.exportState = .idle }
         } message: {
@@ -114,6 +121,13 @@ struct HomeView: View {
                 }
             }
         }
+    }
+
+    private var cutDayErrorBinding: Binding<Bool> {
+        Binding(
+            get: { viewModel.cutDayError != nil },
+            set: { if !$0 { viewModel.cutDayError = nil } }
+        )
     }
 
     private var exportErrorBinding: Binding<Bool> {
@@ -150,6 +164,7 @@ private struct AddButton: View {
 private struct SummaryView: View {
     let cycle: BillingCycle
     let summary: CycleSummary
+    let onChangeCutDay: (Int) -> Void
 
     var body: some View {
         ScrollView {
@@ -169,6 +184,12 @@ private struct SummaryView: View {
                 .foregroundStyle(.secondary)
             Text(cycle.formattedPeriod)
                 .font(.headline)
+            Menu("Fecha no dia \(cycle.cutDay)") {
+                ForEach(1...31, id: \.self) { day in
+                    Button("Dia \(day)") { onChangeCutDay(day) }
+                }
+            }
+            .font(.footnote)
         }
         .frame(maxWidth: .infinity)
         .padding()
@@ -262,7 +283,7 @@ private struct NoCycleView: View {
     let isCreating: Bool
     let onCreate: (Int) -> Void
 
-    @State private var cutDay = 1
+    @State private var cutDay = 0
 
     var body: some View {
         VStack(spacing: 16) {
@@ -278,6 +299,7 @@ private struct NoCycleView: View {
                 .padding(.horizontal, 32)
 
             Picker("Dia do fechamento", selection: $cutDay) {
+                Text("Escolha o dia").tag(0)
                 ForEach(1...31, id: \.self) { day in
                     Text("Dia \(day)").tag(day)
                 }
@@ -299,7 +321,7 @@ private struct NoCycleView: View {
                 .frame(height: 44)
             }
             .buttonStyle(.borderedProminent)
-            .disabled(isCreating)
+            .disabled(isCreating || cutDay == 0)
             .padding(.horizontal, 32)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)

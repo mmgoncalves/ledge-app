@@ -10,6 +10,9 @@ protocol BillingCycleRepository: AnyObject {
     /// Cria o ciclo que contém hoje a partir do dia de fechamento.
     func createCycle(cutDay: Int) async throws
 
+    /// Muda o dia de fechamento a partir do ciclo atual.
+    func changeCutDay(_ cutDay: Int) async throws
+
     /// Retorna o resumo financeiro de um ciclo específico.
     func getCycleSummary(cycleId: String) async throws -> CycleSummary
 

@@ -107,6 +107,40 @@ describe('billing cycle flow', () => {
     expect(await remaining()).toBe(0);
   });
 
+  it('changes the closing day from the current cycle on, keeping entries', async () => {
+    const before = (await get('/cycles')).body.reverse();
+    const current = (await get('/cycles/current')).body;
+    const index = before.findIndex((c: { id: string }) => c.id === current.id);
+
+    const res = await request(app)
+      .put('/cycles/cut-day')
+      .set('Authorization', auth)
+      .send({ cutDay: 20 });
+    expect(res.status).toBe(200);
+    expect(res.body.id).toBe(current.id);
+
+    const after = (await get('/cycles')).body.reverse();
+    expect(after.slice(0, index)).toEqual(before.slice(0, index));
+    for (let i = index; i < after.length; i++) {
+      expect(new Date(after[i].endDate).getUTCDate()).toBe(20);
+      if (i > index) {
+        expect(new Date(after[i].startDate)).toEqual(addDays(new Date(after[i - 1].endDate), 1));
+      }
+    }
+    expect((await get('/cycles/current')).body.id).toBe(current.id);
+  });
+
+  it('rejects dates far in the future and oversized updates', async () => {
+    const far = iso(addDays(today(), 500));
+    const res = await post('/transactions', { ...purchase, installmentTotal: 1, date: far });
+    expect(res.status).toBe(400);
+    const update = await request(app)
+      .put('/transactions/any')
+      .set('Authorization', auth)
+      .send({ amount: 9999999999 });
+    expect(update.status).toBe(400);
+  });
+
   it('returns 400 for a date absurdly far away', async () => {
     const res = await post('/transactions', {
       ...purchase,

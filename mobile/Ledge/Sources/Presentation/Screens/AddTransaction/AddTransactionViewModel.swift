@@ -58,7 +58,7 @@ final class AddTransactionViewModel {
     /// Chamado pelo TextField a cada keystroke; extrai só os dígitos e limita a 10 chars.
     func updateAmount(_ rawInput: String) {
         let digits = rawInput.filter(\.isNumber)
-        amountDigits = String(digits.prefix(10))
+        amountDigits = String(digits.prefix(9))
     }
 
     // MARK: - Dependencies
