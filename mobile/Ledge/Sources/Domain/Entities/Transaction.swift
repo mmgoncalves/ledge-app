@@ -9,6 +9,8 @@ struct Transaction: Identifiable, Equatable {
     let paymentMethod: PaymentMethod
     let installmentIndex: Int?
     let installmentTotal: Int?
+    /// Ausente em parcelas criadas antes do vínculo entre elas
+    var installmentGroupId: String? = nil
 }
 
 /// Alcance da exclusão de um lançamento parcelado.

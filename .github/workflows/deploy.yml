@@ -34,11 +34,14 @@ jobs:
             docker compose up -d --build
 
             echo "[deploy] Waiting for health check..."
-            sleep 10
-            STATUS=$(curl -sf http://localhost:3000/health | grep -o '"ok"' || echo "fail")
-            if [ "$STATUS" = '"ok"' ]; then
-              echo "[deploy] ✅ Health check passed"
-            else
-              echo "[deploy] ❌ Health check failed"
-              exit 1
-            fi
+            # A subida aplica migrations, então espera até 90s
+            for _ in $(seq 1 30); do
+              if curl -sf http://localhost:3000/health | grep -q '"ok"'; then
+                echo "[deploy] ✅ Health check passed"
+                exit 0
+              fi
+              sleep 3
+            done
+            echo "[deploy] ❌ Health check failed"
+            docker compose logs --tail 50 api
+            exit 1

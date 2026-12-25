@@ -13,6 +13,9 @@ protocol BillingCycleRepository: AnyObject {
     /// Totais dos ciclos recentes e futuros, em ordem cronológica.
     func getCycleHistory() async throws -> [CycleHistoryEntry]
 
+    /// Muda o dia de fechamento a partir do ciclo atual.
+    func changeCutDay(_ cutDay: Int) async throws
+
     /// Retorna o resumo financeiro de um ciclo específico.
     func getCycleSummary(cycleId: String) async throws -> CycleSummary
 
