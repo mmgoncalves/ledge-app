@@ -36,7 +36,7 @@ const fakeTx = {
 const validCreateBody = {
   description: 'Mercado',
   amount: 15000,
-  date: '2026-05-10',
+  date: new Date().toISOString().slice(0, 10),
   type: 'ESSENTIAL',
   paymentMethod: 'PIX',
   installmentTotal: 1,
