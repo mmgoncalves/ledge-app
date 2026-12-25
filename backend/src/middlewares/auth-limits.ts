@@ -1,5 +1,5 @@
 import { NextFunction, Request, Response } from 'express';
-import rateLimit from 'express-rate-limit';
+import { rateLimit } from 'express-rate-limit';
 
 /** Limita tentativas de login e cadastro por IP. */
 export function createAuthRateLimit(limit = Number(process.env.AUTH_RATE_LIMIT) || 20) {
