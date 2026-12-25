@@ -114,6 +114,7 @@ struct AddTransactionView: View {
             DatePicker(
                 "Data",
                 selection: $viewModel.date,
+                in: ...(Calendar.current.date(byAdding: .year, value: 1, to: .now) ?? .now),
                 displayedComponents: .date
             )
             .environment(\.locale, Locale(identifier: "pt_BR"))

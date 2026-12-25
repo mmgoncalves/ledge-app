@@ -88,6 +88,7 @@ npm run test:coverage
 | `GET` | `/cycles/current` | Ciclo atual (cria os ciclos que faltarem) |
 | `POST` | `/cycles` | Cria um ciclo; só com `cutDay`, usa o período que contém hoje |
 | `POST` | `/transactions` | Novo lançamento no ciclo da data informada |
+| `PUT` | `/cycles/cut-day` | Muda o dia de fechamento a partir do ciclo atual |
 | `GET` | `/cycles/:id/summary` | Resumo financeiro do ciclo |
 | `GET` | `/cycles/history?past=6&future=6` | Totais por ciclo, incluindo parcelas futuras |
 | `GET` | `/cycles/:id/transactions` | Lançamentos do ciclo |

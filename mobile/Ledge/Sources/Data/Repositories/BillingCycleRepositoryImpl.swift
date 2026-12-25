@@ -50,6 +50,15 @@ final class BillingCycleRepositoryImpl: BillingCycleRepository {
         return responses.compactMap { $0.toDomain() }
     }
 
+    func changeCutDay(_ cutDay: Int) async throws {
+        let token = try requireToken()
+        let _: BillingCycleResponse = try await client.put(
+            path: "cycles/cut-day",
+            body: CreateCycleRequest(cutDay: cutDay),
+            token: token
+        )
+    }
+
     func getCycleSummary(cycleId: String) async throws -> CycleSummary {
         let token = try requireToken()
         let response: CycleSummaryResponse = try await client.get(

@@ -60,7 +60,7 @@ final class TransactionsViewModel {
     }
 
     func refresh() async {
-        await loadCycleData(for: currentCycle)
+        await loadCycleData(for: currentCycle, showLoading: false)
     }
 
     func delete(_ transaction: Transaction, scope: DeleteScope = .single) async {
@@ -77,8 +77,9 @@ final class TransactionsViewModel {
     /// Carrega transações e vizinhos do ciclo em paralelo.
     /// As setas ficam disponíveis assim que os vizinhos chegarem,
     /// sem bloquear a exibição da lista de transações.
-    private func loadCycleData(for cycle: BillingCycle) async {
-        state = .loading
+    private func loadCycleData(for cycle: BillingCycle, showLoading: Bool = true) async {
+        // No refresh a lista continua na tela; removê-la cancelaria o .refreshable
+        if showLoading { state = .loading }
         do {
             async let transactions = getTransactionsUseCase.execute(cycleId: cycle.id)
             async let fetchedNeighbors = getCycleNeighborsUseCase.execute(cycleId: cycle.id)
