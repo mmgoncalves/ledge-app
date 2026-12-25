@@ -49,6 +49,21 @@ export async function createCycle(req: AuthRequest, res: Response): Promise<void
   res.status(201).json(cycle);
 }
 
+export async function changeCutDay(req: AuthRequest, res: Response): Promise<void> {
+  const parsed = cycleService.changeCutDaySchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Validation error', details: parsed.error.flatten() });
+    return;
+  }
+
+  const cycle = await cycleService.changeCutDay(req.userId!, parsed.data.cutDay);
+  if (!cycle) {
+    res.status(404).json({ error: 'No billing cycle found' });
+    return;
+  }
+  res.json(cycle);
+}
+
 export async function getCycleSummary(req: AuthRequest, res: Response): Promise<void> {
   const summary = await cycleService.getCycleSummary(req.userId!, String(req.params.id));
   if (!summary) {

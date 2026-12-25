@@ -1,6 +1,6 @@
 import prisma from '../lib/prisma';
 import { z } from 'zod';
-import { periodContaining, today } from '../lib/cycle-dates';
+import { addDays, periodAfter, periodContaining, today } from '../lib/cycle-dates';
 import { findOrCreateCycleForDate, withUserLock } from './cycle-resolver';
 
 export const createCycleSchema = z
@@ -75,6 +75,43 @@ export async function createCycle(userId: string, input: CreateCycleInput) {
     return db.billingCycle.create({ data: { userId, ...period, cutDay: input.cutDay } });
   });
 }
+
+/**
+ * Muda o dia de fechamento a partir do ciclo atual. Os ciclos passados ficam
+ * como estão; o atual e os futuros mudam de período mantendo seus lançamentos.
+ *
+ * Retorna `null` se o usuário ainda não tem ciclo.
+ */
+export async function changeCutDay(userId: string, cutDay: number) {
+  return withUserLock(userId, async (db) => {
+    const current = await findOrCreateCycleForDate(db, userId, today());
+    if (!current) return null;
+
+    let endDate = periodAfter(addDays(current.startDate, -1), cutDay).endDate;
+    // O ciclo atual precisa continuar contendo hoje
+    while (endDate < today()) endDate = periodAfter(endDate, cutDay).endDate;
+
+    const updated = await db.billingCycle.update({
+      where: { id: current.id },
+      data: { endDate, cutDay },
+    });
+
+    const later = await db.billingCycle.findMany({
+      where: { userId, startDate: { gt: current.startDate } },
+      orderBy: { startDate: 'asc' },
+    });
+    let previousEnd = endDate;
+    for (const cycle of later) {
+      const period = periodAfter(previousEnd, cutDay);
+      await db.billingCycle.update({ where: { id: cycle.id }, data: { ...period, cutDay } });
+      previousEnd = period.endDate;
+    }
+
+    return updated;
+  });
+}
+
+export const changeCutDaySchema = z.object({ cutDay: z.number().int().min(1).max(31) });
 
 export interface CycleSummary {
   totalIncome: number;
