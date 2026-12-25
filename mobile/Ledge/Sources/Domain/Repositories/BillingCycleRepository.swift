@@ -10,6 +10,9 @@ protocol BillingCycleRepository: AnyObject {
     /// Cria o ciclo que contém hoje a partir do dia de fechamento.
     func createCycle(cutDay: Int) async throws
 
+    /// Totais dos ciclos recentes e futuros, em ordem cronológica.
+    func getCycleHistory() async throws -> [CycleHistoryEntry]
+
     /// Retorna o resumo financeiro de um ciclo específico.
     func getCycleSummary(cycleId: String) async throws -> CycleSummary
 

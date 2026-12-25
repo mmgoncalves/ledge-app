@@ -53,6 +53,12 @@ struct HomeView: View {
                     Button("Sair", action: onLogout)
                 }
                 ToolbarItem(placement: .topBarTrailing) {
+                    NavigationLink(destination: HistoryView()) {
+                        Image(systemName: "chart.bar.xaxis")
+                    }
+                    .accessibilityLabel("Histórico")
+                }
+                ToolbarItem(placement: .topBarTrailing) {
                     exportToolbarButton
                 }
             }

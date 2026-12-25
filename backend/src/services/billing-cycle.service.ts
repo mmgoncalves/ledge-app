@@ -84,6 +84,53 @@ export interface CycleSummary {
   transactionCount: number;
 }
 
+export interface CycleHistoryEntry extends CycleSummary {
+  id: string;
+  startDate: Date;
+  endDate: Date;
+  isCurrent: boolean;
+}
+
+/**
+ * Totais por ciclo: os `past` últimos até o atual e os `future` seguintes
+ * (parcelas já lançadas). Em ordem cronológica.
+ */
+export async function getCycleHistory(
+  userId: string,
+  past: number,
+  future: number,
+): Promise<CycleHistoryEntry[]> {
+  const now = today();
+  const [started, upcoming] = await Promise.all([
+    prisma.billingCycle.findMany({
+      where: { userId, startDate: { lte: now } },
+      orderBy: { startDate: 'desc' },
+      take: past,
+    }),
+    prisma.billingCycle.findMany({
+      where: { userId, startDate: { gt: now } },
+      orderBy: { startDate: 'asc' },
+      take: future,
+    }),
+  ]);
+  const cycles = [...started.reverse(), ...upcoming];
+
+  const grouped = await prisma.transaction.groupBy({
+    by: ['billingCycleId', 'type'],
+    where: { userId, billingCycleId: { in: cycles.map((c) => c.id) } },
+    _sum: { amount: true },
+    _count: { id: true },
+  });
+
+  return cycles.map((cycle) => ({
+    id: cycle.id,
+    startDate: cycle.startDate,
+    endDate: cycle.endDate,
+    isCurrent: cycle.startDate <= now && cycle.endDate >= now,
+    ...summarize(grouped.filter((row) => row.billingCycleId === cycle.id)),
+  }));
+}
+
 export interface CycleNeighbors {
   previous: Awaited<ReturnType<typeof prisma.billingCycle.findFirst>>;
   next: Awaited<ReturnType<typeof prisma.billingCycle.findFirst>>;
@@ -124,12 +171,18 @@ export async function getCycleSummary(
     _count: { id: true },
   });
 
+  return summarize(grouped);
+}
+
+function summarize(
+  rows: { type: string; _sum: { amount: number | null }; _count: { id: number } }[],
+): CycleSummary {
   let totalIncome = 0;
   let totalEssential = 0;
   let totalNonEssential = 0;
   let transactionCount = 0;
 
-  for (const row of grouped) {
+  for (const row of rows) {
     const sum = row._sum.amount ?? 0;
     const count = row._count.id ?? 0;
     transactionCount += count;

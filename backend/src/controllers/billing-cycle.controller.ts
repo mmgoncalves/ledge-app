@@ -1,6 +1,23 @@
 import { Response } from 'express';
+import { z } from 'zod';
 import { AuthRequest } from '../middlewares/authenticate';
 import * as cycleService from '../services/billing-cycle.service';
+
+const historySchema = z.object({
+  past: z.coerce.number().int().min(1).max(36).default(6),
+  future: z.coerce.number().int().min(0).max(36).default(6),
+});
+
+export async function getCycleHistory(req: AuthRequest, res: Response): Promise<void> {
+  const parsed = historySchema.safeParse(req.query);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Validation error', details: parsed.error.flatten() });
+    return;
+  }
+
+  const { past, future } = parsed.data;
+  res.json(await cycleService.getCycleHistory(req.userId!, past, future));
+}
 
 export async function getCycleNeighbors(req: AuthRequest, res: Response): Promise<void> {
   const neighbors = await cycleService.getCycleNeighbors(req.userId!, String(req.params.id));

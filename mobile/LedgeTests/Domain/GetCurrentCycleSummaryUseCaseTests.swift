@@ -35,6 +35,11 @@ final class MockBillingCycleRepository: BillingCycleRepository {
         if let error = stubError { throw error }
     }
 
+    func getCycleHistory() async throws -> [CycleHistoryEntry] {
+        if let error = stubError { throw error }
+        return []
+    }
+
     func getCycleSummary(cycleId: String) async throws -> CycleSummary {
         getCycleSummaryCalled = true
         lastSummaryRequestedCycleId = cycleId

@@ -23,6 +23,36 @@ struct BillingCycleResponse: Decodable {
     }
 }
 
+// MARK: - Cycle History Response
+
+struct CycleHistoryResponse: Decodable {
+    let id: String
+    let startDate: String
+    let endDate: String
+    let isCurrent: Bool
+    let totalIncome: Int
+    let totalEssential: Int
+    let totalNonEssential: Int
+    let balance: Int
+
+    func toDomain() -> CycleHistoryEntry? {
+        guard
+            let start = ISO8601DateFormatter.ledge.date(from: startDate),
+            let end = ISO8601DateFormatter.ledge.date(from: endDate)
+        else { return nil }
+        return CycleHistoryEntry(
+            id: id,
+            startDate: start,
+            endDate: end,
+            isCurrent: isCurrent,
+            totalIncome: totalIncome,
+            totalEssential: totalEssential,
+            totalNonEssential: totalNonEssential,
+            balance: balance
+        )
+    }
+}
+
 // MARK: - Cycle Summary Response
 
 struct CycleSummaryResponse: Decodable {

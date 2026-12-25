@@ -41,6 +41,15 @@ final class BillingCycleRepositoryImpl: BillingCycleRepository {
         )
     }
 
+    func getCycleHistory() async throws -> [CycleHistoryEntry] {
+        let token = try requireToken()
+        let responses: [CycleHistoryResponse] = try await client.get(
+            path: "cycles/history",
+            token: token
+        )
+        return responses.compactMap { $0.toDomain() }
+    }
+
     func getCycleSummary(cycleId: String) async throws -> CycleSummary {
         let token = try requireToken()
         let response: CycleSummaryResponse = try await client.get(

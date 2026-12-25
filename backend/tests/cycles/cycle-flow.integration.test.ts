@@ -107,6 +107,17 @@ describe('billing cycle flow', () => {
     expect(await remaining()).toBe(0);
   });
 
+  it('summarizes past, current and future cycles in order', async () => {
+    const res = await get('/cycles/history?past=2&future=1');
+    expect(res.status).toBe(200);
+    expect(res.body).toHaveLength(3);
+    expect(res.body.map((c: { isCurrent: boolean }) => c.isCurrent)).toEqual([false, true, false]);
+    const current = (await get('/cycles/current')).body;
+    const summary = (await get(`/cycles/${current.id}/summary`)).body;
+    expect(res.body[1]).toMatchObject(summary);
+    expect((await get('/cycles/history?past=0')).status).toBe(400);
+  });
+
   it('returns 400 for a date absurdly far away', async () => {
     const res = await post('/transactions', {
       ...purchase,
